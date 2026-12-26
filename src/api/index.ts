@@ -1,0 +1,170 @@
+import { downloadFile, request, toFormParams } from './request'
+import type {
+  ChangePasswordVO,
+  DictGroupResult,
+  LoginParams,
+  LoginResultDTO,
+  LongId,
+  OperationLogItem,
+  OperationLogQueryVO,
+  PageResult,
+  ResetPasswordVO,
+  RoleAssignVO,
+  SysDeptDTO,
+  SysDeptVO,
+  SysDictDTO,
+  SysDictVO,
+  SysMenuDTO,
+  SysMenuVO,
+  SysRoleDTO,
+  SysRoleVO,
+  UserDetailDTO,
+  UserPermissionDTO,
+  UserQueryVO,
+  UserAddVO,
+  UserUpdateVO,
+} from './types'
+
+const FORM_HEADER = { 'Content-Type': 'application/x-www-form-urlencoded' }
+
+/** 认证与当前用户信息（网关 /api/auths、/api/users、/api/systems） */
+export const authApi = {
+  login: (params: LoginParams) =>
+    request<LoginResultDTO>({
+      url: '/auths/auth/login',
+      method: 'POST',
+      headers: FORM_HEADER,
+      data: toFormParams(params),
+      silent: true,
+    }),
+  refreshToken: (accessToken: string, refreshToken: string) =>
+    request<LoginResultDTO>({
+      url: '/auths/auth/refreshToken',
+      method: 'POST',
+      headers: FORM_HEADER,
+      data: toFormParams({ accessToken, refreshToken }),
+      silent: true,
+    }),
+  getUserDetail: (id: LongId) =>
+    request<UserDetailDTO>({ url: '/users/user/detail', params: { id } }),
+  getUserPermissions: (userId: LongId) =>
+    request<UserPermissionDTO>({ url: '/systems/sysPermission/getUserPermissions', params: { userId } }),
+  changePassword: (params: ChangePasswordVO) =>
+    request<null>({ url: '/users/user/changePassword', method: 'POST', data: params, silent: true }),
+}
+
+export const userApi = {
+  list: (params: UserQueryVO) =>
+    request<PageResult<UserDetailDTO>>({ url: '/users/user/listUsers', params }),
+  create: (data: UserAddVO) =>
+    request<null>({ url: '/users/user/add', method: 'POST', data }),
+  update: (data: UserUpdateVO) =>
+    request<null>({ url: '/users/user/update', method: 'POST', data }),
+  updateEnable: (id: LongId, enable: number) =>
+    request<null>({
+      url: '/users/user/updateEnable',
+      method: 'POST',
+      headers: FORM_HEADER,
+      data: toFormParams({ id, enable }),
+    }),
+  remove: (id: LongId) =>
+    request<null>({ url: '/users/user/remove', method: 'DELETE', params: { id } }),
+  resetPassword: (data: ResetPasswordVO) =>
+    request<null>({ url: '/users/user/resetPassword', method: 'POST', data }),
+  batchUpdateEnable: (ids: LongId[], enable: number) =>
+    request<null>({
+      url: '/users/user/batchUpdateEnable',
+      method: 'POST',
+      headers: FORM_HEADER,
+      data: toFormParams({ ids: ids.join(','), enable }),
+    }),
+  batchRemove: (ids: LongId[]) =>
+    request<null>({ url: '/users/user/batchRemove', method: 'DELETE', params: { ids: ids.join(',') } }),
+  importUsers: (file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return request<string>({ url: '/users/user/import', method: 'POST', data: formData })
+  },
+  exportUsers: (fileName = '用户数据.xlsx') =>
+    downloadFile({ url: '/users/user/export', method: 'GET', fileName }),
+  importTemplate: (fileName = '用户导入模板.xlsx') =>
+    downloadFile({ url: '/users/user/importTemplate', method: 'GET', fileName }),
+}
+
+export const roleApi = {
+  listAll: () => request<SysRoleDTO[]>({ url: '/systems/sysRole/listAll' }),
+  save: (data: SysRoleVO) => request<null>({ url: '/systems/sysRole/save', method: 'POST', data }),
+  update: (data: SysRoleVO) => request<null>({ url: '/systems/sysRole/update', method: 'POST', data }),
+  remove: (id: LongId) => request<null>({ url: '/systems/sysRole/remove', method: 'DELETE', params: { id } }),
+  assignMenus: (roleId: LongId, menuIds: LongId[]) =>
+    request<null>({ url: '/systems/sysRole/assignMenus', method: 'POST', data: { roleId, menuIds } satisfies RoleAssignVO }),
+  listMenuIdsByRoleId: (roleId: LongId) =>
+    request<LongId[]>({ url: '/systems/sysRole/listMenuIdsByRoleId', params: { roleId } }),
+  assignUsers: (roleId: LongId, userIds: LongId[]) =>
+    request<null>({ url: '/systems/sysRole/assignUsers', method: 'POST', data: { roleId, userIds } satisfies RoleAssignVO }),
+  listUsersByRoleId: (roleId: LongId) =>
+    request<UserDetailDTO[]>({ url: '/systems/sysRole/listUsersByRoleId', params: { roleId } }),
+  listRolesByUserId: (userId: LongId) =>
+    request<SysRoleDTO[]>({ url: '/systems/sysRole/listRolesByUserId', params: { userId } }),
+  getById: (id: LongId) =>
+    request<SysRoleDTO>({ url: '/systems/sysRole/getById', params: { id } }),
+  assignDepts: (roleId: LongId, deptIds: LongId[]) =>
+    request<null>({ url: '/systems/sysRole/assignDepts', method: 'POST', data: { roleId, deptIds } satisfies RoleAssignVO }),
+  listDeptIdsByRoleId: (roleId: LongId) =>
+    request<LongId[]>({ url: '/systems/sysRole/listDeptIdsByRoleId', params: { roleId } }),
+}
+
+export const permissionApi = {
+  listTree: () => request<SysMenuDTO[]>({ url: '/systems/sysMenu/listTree' }),
+  getById: (id: LongId) => request<SysMenuDTO>({ url: '/systems/sysMenu/getById', params: { id } }),
+  save: (data: SysMenuVO) => request<null>({ url: '/systems/sysMenu/save', method: 'POST', data }),
+  update: (data: SysMenuVO) => request<null>({ url: '/systems/sysMenu/update', method: 'POST', data }),
+  remove: (id: LongId) => request<null>({ url: '/systems/sysMenu/remove', method: 'DELETE', params: { id } }),
+}
+
+/** 部门管理（后端 SysDeptController 未加 @RequirePermission，前端按 system:dept:* 控制） */
+export const deptApi = {
+  listTree: () => request<SysDeptDTO[]>({ url: '/systems/sysDept/listTree' }),
+  getById: (id: LongId) => request<SysDeptDTO>({ url: '/systems/sysDept/getById', params: { id } }),
+  save: (data: SysDeptVO) => request<null>({ url: '/systems/sysDept/save', method: 'POST', data }),
+  update: (data: SysDeptVO) => request<null>({ url: '/systems/sysDept/update', method: 'POST', data }),
+  remove: (id: LongId) => request<null>({ url: '/systems/sysDept/remove', method: 'DELETE', params: { id } }),
+}
+
+/** 字典管理（对应 SysDictController 与 sql/sys_sql.sql 中 system:dict:* 权限码） */
+export const dictApi = {
+  translate: (dictType: string, code: string) =>
+    request<string>({
+      url: '/systems/sysDict/translate',
+      method: 'POST',
+      headers: FORM_HEADER,
+      data: toFormParams({ dictType, code }),
+    }),
+  getById: (id: LongId) => request<SysDictDTO>({ url: '/systems/sysDict/getById', params: { id } }),
+  listAll: () => request<SysDictDTO[]>({ url: '/systems/sysDict/listAll' }),
+  listByType: (dictType: string) =>
+    request<SysDictDTO[]>({ url: '/systems/sysDict/listByType', params: { dictType } }),
+  listGroupByType: () => request<DictGroupResult>({ url: '/systems/sysDict/listGroupByType' }),
+  save: (data: SysDictVO) => request<null>({ url: '/systems/sysDict/save', method: 'POST', data }),
+  update: (data: SysDictVO) => request<null>({ url: '/systems/sysDict/update', method: 'POST', data }),
+  remove: (id: LongId) => request<null>({ url: '/systems/sysDict/remove', method: 'DELETE', params: { id } }),
+  batchSave: (list: SysDictVO[]) =>
+    request<null>({ url: '/systems/sysDict/batchSave', method: 'POST', data: list }),
+  refreshCache: (dictType: string) =>
+    request<null>({
+      url: '/systems/sysDict/refreshCache',
+      method: 'POST',
+      headers: FORM_HEADER,
+      data: toFormParams({ dictType }),
+    }),
+  refreshAllCache: () => request<null>({ url: '/systems/sysDict/refreshAllCache', method: 'POST' }),
+}
+
+export const logApi = {
+  list: (params: OperationLogQueryVO) =>
+    request<PageResult<OperationLogItem>>({ url: '/systems/sysOperationLog/list', params }),
+  export: (params: OperationLogQueryVO) =>
+    downloadFile({ url: '/systems/sysOperationLog/export', method: 'GET', params, fileName: '操作审计日志.xlsx' }),
+}
+
+export * from './types'

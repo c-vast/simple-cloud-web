@@ -1,0 +1,79 @@
+# Admin Pro · 后台管理系统前端
+
+基于 Vue 3 + TypeScript + Vite + Element Plus（Vue 3 版 Element UI）构建，直接对接 [c-vast/simple-cloud](https://github.com/c-vast/simple-cloud) Spring Cloud 微服务后端。包含登录认证、修改密码、用户管理、角色与按钮级权限管理、部门管理、字典管理、操作日志管理，适配桌面端与移动端。
+
+## 启动
+
+需先启动 `simple-cloud` 的 Nacos、Redis、MySQL 及 `simple-gateway`、`simple-auth`、`simple-user`、`simple-system` 服务（网关默认端口 `8080`）。
+
+```bash
+npm install
+npm run dev
+```
+
+访问 `http://localhost:5173`，Vite 将 `/api` 代理至 `VITE_API_PROXY_TARGET`（默认 `http://localhost:8080`）。生产构建与类型检查：
+
+```bash
+npm run build
+```
+
+默认账号为后端 `simple-user` 初始化数据中的 `admin`（密码由后端数据库决定），登录后由 JWT 解析 `userId`/`sub`，并从 `/systems/sysPermission/getUserPermissions` 加载角色编码、按钮权限与菜单树。
+
+## 后端对接映射
+
+网关路由（`simple-gateway/application.yml`）通过 `StripPrefix=2` 将 `/api/users/**`、`/api/auths/**`、`/api/systems/**` 转发至对应服务。后端 `ResponseResultHandler` 将业务数据统一包装为 `{ success, code, message, data, timestamp }`，前端 `src/api/request.ts` 自动拆包；`code=0` 为成功，`2001/2003` 触发重新登录，`2004` 为无权限。
+
+| 功能 | 方法 | 网关路径 |
+| --- | --- | --- |
+| 登录（form 参数） | POST | `/api/auths/auth/login` |
+| 刷新令牌 | POST | `/api/auths/auth/refreshToken` |
+| 用户详情 | GET | `/api/users/user/detail?id=` |
+| 用户权限聚合 | GET | `/api/systems/sysPermission/getUserPermissions?userId=` |
+| 修改当前用户密码 | POST | `/api/users/user/changePassword` |
+| 用户分页查询 | GET | `/api/users/user/listUsers?page=&size=&username=&nickname=&mobile=&email=&enable=` |
+| 新增用户（含角色分配） | POST | `/api/users/user/add` |
+| 编辑用户 | POST | `/api/users/user/update` |
+| 启用/禁用用户 | POST | `/api/users/user/updateEnable?id=&enable=` |
+| 删除用户 | DELETE | `/api/users/user/remove?id=` |
+| 管理员重置密码 | POST | `/api/users/user/resetPassword` |
+| 角色列表 / 新增 / 编辑 / 删除 | GET / POST / POST / DELETE | `/api/systems/sysRole/listAll`、`/save`、`/update`、`/remove` |
+| 角色分配菜单按钮 / 用户 | POST | `/api/systems/sysRole/assignMenus`、`/assignUsers` |
+| 角色已分配菜单 / 用户 | GET | `/api/systems/sysRole/listMenuIdsByRoleId`、`/listUsersByRoleId` |
+| 角色数据权限部门分配 / 已分配部门 | POST / GET | `/api/systems/sysRole/assignDepts`、`/listDeptIdsByRoleId` |
+| 菜单权限树 / 新增 / 编辑 / 删除 | GET / POST / POST / DELETE | `/api/systems/sysMenu/listTree`、`/save`、`/update`、`/remove` |
+| 部门树 / 详情 / 新增 / 编辑 / 删除 | GET / POST / POST / DELETE | `/api/systems/sysDept/listTree`、`/getById`、`/save`、`/update`、`/remove` |
+| 字典查询 / 按类型分组 / 翻译 | GET / POST | `/api/systems/sysDict/listAll`、`/listByType`、`/listGroupByType`、`/translate` |
+| 字典新增 / 编辑 / 删除 / 批量新增 | POST / DELETE | `/api/systems/sysDict/save`、`/update`、`/remove`、`/batchSave` |
+| 刷新字典缓存（指定类型 / 全部） | POST | `/api/systems/sysDict/refreshCache`、`/refreshAllCache` |
+| 批量启用禁用 / 批量删除用户 | POST / DELETE | `/api/users/user/batchUpdateEnable`、`/batchRemove` |
+| 用户导入 / 导出 / 导入模板 | POST / GET | `/api/users/user/import`、`/export`、`/importTemplate` |
+| 操作审计日志分页 / 导出 | GET | `/api/systems/sysOperationLog/list`、`/export` |
+
+分页使用 MyBatis-Plus `Page` 的 `page`/`size` 入参及 `records`/`total` 返回结构。角色、菜单权限树、部门树与字典列表后端未提供分页接口，前端在 `listAll`/`listTree`/`listGroupByType` 结果上做本地筛选与分页；操作日志后端只提供查询与导出接口（无删除/清空），因此页面仅提供查看、筛选与导出。Excel 导出与模板下载统一走 `src/api/request.ts` 的 `downloadFile`，复用 `Authorization` 令牌与错误码处理。
+
+## 按钮级权限
+
+后端 `PermissionAspect` 按 `@RequirePermission` 校验网关透传的 `X-Permissions`，超管通配权限为 `*:*:*`。前端 `useUserStore.hasPermission()` 采用相同规则，菜单由路由 `meta.permission` 控制，按钮通过 `v-permission` 指令控制。权限码与 SQL 初始化脚本 `sql/权限sql.sql` 对齐，例如：
+
+- 用户：`system:user:list`、`system:user:save`、`system:user:update`、`system:user:resetPassword`、`system:user:remove`、`system:user:import`、`system:user:export`
+- 日志：`system:operationLog:list`、`system:operationLog:export`
+- 字典：`system:dict:list`、`system:dict:translate`、`system:dict:save`、`system:dict:update`、`system:dict:remove`、`system:dict:refresh`
+- 部门（仅前端控制）：`system:dept:list`、`system:dept:save`、`system:dept:update`、`system:dept:remove`
+- 超管通配：`*:*:*`
+
+后端 `SysDeptController` / `SysRoleController` / `SysMenuController` 未加 `@RequirePermission` 注解，部门、角色与权限管理页面目前按上述权限码在前端控制（超管 `*:*:*` 可见）；字典与用户、日志模块的按钮权限与后端 `@RequirePermission` 及 `sql/sys_sql.sql` 初始化菜单一一对应。如需对非超管开放部门管理，可在 `t_sys_menu` 增加 `system:dept:*` 权限码并按需补充后端注解。
+
+## 目录结构
+
+```text
+src/
+├── api/            # 请求封装、接口与 DTO/VO 类型（按 simple-cloud 网关路由划分）
+├── components/     # 通用分页组件
+├── directives/     # v-permission 按钮级权限指令
+├── layout/         # 响应式布局（侧边栏、顶栏、移动端抽屉）
+├── router/         # 路由与登录/权限守卫
+├── stores/         # Pinia 用户态（JWT 解析、权限集合）与布局态
+├── styles/         # 全局样式与 Element Plus 主题变量
+├── utils/          # 日期格式化与 JWT 解析
+└── views/          # 登录、工作台、修改密码、系统管理各模块、错误页
+```

@@ -1,0 +1,160 @@
+:root {
+  --el-color-primary: #3b6ef6;
+  --el-color-primary-light-3: #6792f8;
+  --el-color-primary-light-5: #91b1fa;
+  --el-color-primary-light-7: #bbd0fb;
+  --el-color-primary-light-8: #d2e0fc;
+  --el-color-primary-light-9: #e9effd;
+  --el-color-primary-dark-2: #2a55d4;
+  --el-border-radius-base: 6px;
+  --el-font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  --app-bg: #f3f5fa;
+  --app-surface: #ffffff;
+  --app-border: #e8ecf4;
+  --app-text: #1f2937;
+  --app-muted: #6b7280;
+  --sidebar-bg: #151e33;
+  --sidebar-bg-light: #1d2942;
+  --sidebar-text: #a9b7d0;
+  --sidebar-width: 232px;
+  --sidebar-width-collapsed: 64px;
+  --header-height: 60px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--app-bg);
+  color: var(--app-text);
+  font-family: var(--el-font-family);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 统一卡片与页面容器 */
+.page-card {
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: #111827;
+}
+
+.page-desc {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--app-muted);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.toolbar .el-input,
+.toolbar .el-select,
+.toolbar .el-date-editor {
+  width: auto;
+}
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.table-wrap .el-table {
+  min-width: 720px;
+}
+
+.table-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 0 4px;
+}
+
+.status-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.status-dot::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-enabled {
+  color: #16a34a;
+}
+
+.status-disabled {
+  color: #94a3b8;
+}
+
+.el-table .el-button + .el-button {
+  margin-left: 6px;
+}
+
+.el-dialog {
+  border-radius: 12px;
+}
+
+@media (max-width: 767px) {
+  .page-title {
+    font-size: 18px;
+  }
+
+  .toolbar {
+    gap: 8px;
+  }
+
+  .toolbar .el-form-item {
+    margin-bottom: 8px;
+  }
+
+  .table-footer {
+    justify-content: center;
+  }
+
+  /* el-dialog 挂载到 body，需全局适配移动端宽度 */
+  .el-dialog {
+    width: calc(100% - 24px) !important;
+    margin: 12px auto !important;
+  }
+
+  .el-drawer {
+    max-width: 100% !important;
+  }
+}
