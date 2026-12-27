@@ -30,23 +30,23 @@ npm run build
 | 用户详情 | GET | `/api/users/user/detail?id=` |
 | 用户权限聚合 | GET | `/api/systems/sysPermission/getUserPermissions?userId=` |
 | 修改当前用户密码 | POST | `/api/users/user/changePassword` |
-| 用户分页查询 | GET | `/api/users/user/listUsers?page=&size=&username=&nickname=&mobile=&email=&enable=` |
-| 新增用户（含角色分配） | POST | `/api/users/user/add` |
-| 编辑用户 | POST | `/api/users/user/update` |
+| 用户分页查询 | GET | `/api/users/user/listUsers?page=&size=&username=&nickname=&mobile=&email=&enable=&deptId=` |
+| 新增用户（含部门、角色及角色-部门关联） | POST | `/api/users/user/add`（`UserAddVO` 携带 `deptId`、`roleIds`） |
+| 编辑用户（含所属部门） | POST | `/api/users/user/update`（`UserUpdateVO` 携带 `deptId`） |
 | 启用/禁用用户 | POST | `/api/users/user/updateEnable?id=&enable=` |
 | 删除用户 | DELETE | `/api/users/user/remove?id=` |
 | 管理员重置密码 | POST | `/api/users/user/resetPassword` |
 | 角色列表 / 新增 / 编辑 / 删除 | GET / POST / POST / DELETE | `/api/systems/sysRole/listAll`、`/save`、`/update`、`/remove` |
 | 角色分配菜单按钮 / 用户 | POST | `/api/systems/sysRole/assignMenus`、`/assignUsers` |
 | 角色已分配菜单 / 用户 | GET | `/api/systems/sysRole/listMenuIdsByRoleId`、`/listUsersByRoleId` |
-| 角色数据权限部门分配 / 已分配部门 | POST / GET | `/api/systems/sysRole/assignDepts`、`/listDeptIdsByRoleId` |
+| 角色数据权限部门分配 / 已分配部门 | POST / GET | `/api/systems/sysRole/assignDepts`、`/listDeptIdsByRoleId`（新增/编辑角色时同步调用） |
 | 菜单权限树 / 新增 / 编辑 / 删除 | GET / POST / POST / DELETE | `/api/systems/sysMenu/listTree`、`/save`、`/update`、`/remove` |
-| 部门树 / 详情 / 新增 / 编辑 / 删除 | GET / POST / POST / DELETE | `/api/systems/sysDept/listTree`、`/getById`、`/save`、`/update`、`/remove` |
+| 部门树 / 详情 / 新增 / 编辑 / 删除 / 存在性校验 | GET / POST / POST / DELETE / GET | `/api/systems/sysDept/listTree`、`/getById`、`/save`、`/update`、`/remove`、`/listExistingIds` |
 | 字典查询 / 按类型分组 / 翻译 | GET / POST | `/api/systems/sysDict/listAll`、`/listByType`、`/listGroupByType`、`/translate` |
 | 字典新增 / 编辑 / 删除 / 批量新增 | POST / DELETE | `/api/systems/sysDict/save`、`/update`、`/remove`、`/batchSave` |
 | 刷新字典缓存（指定类型 / 全部） | POST | `/api/systems/sysDict/refreshCache`、`/refreshAllCache` |
 | 批量启用禁用 / 批量删除用户 | POST / DELETE | `/api/users/user/batchUpdateEnable`、`/batchRemove` |
-| 用户导入 / 导出 / 导入模板 | POST / GET | `/api/users/user/import`、`/export`、`/importTemplate` |
+| 用户导入 / 导出（按当前查询条件）/ 导入模板 | POST / GET | `/api/users/user/import`、`/export`、`/importTemplate` |
 | 操作审计日志分页 / 导出 | GET | `/api/systems/sysOperationLog/list`、`/export` |
 
 分页使用 MyBatis-Plus `Page` 的 `page`/`size` 入参及 `records`/`total` 返回结构。角色、菜单权限树、部门树与字典列表后端未提供分页接口，前端在 `listAll`/`listTree`/`listGroupByType` 结果上做本地筛选与分页；操作日志后端只提供查询与导出接口（无删除/清空），因此页面仅提供查看、筛选与导出。Excel 导出与模板下载统一走 `src/api/request.ts` 的 `downloadFile`，复用 `Authorization` 令牌与错误码处理。

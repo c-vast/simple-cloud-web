@@ -36,6 +36,8 @@ export interface UserDetailDTO {
   email: string
   mobile: string
   enable: number
+  /** 所属部门ID（t_user.dept_id） */
+  deptId?: LongId | null
   createTime?: string
   updateTime?: string
 }
@@ -46,6 +48,8 @@ export interface UserQueryVO {
   mobile?: string
   email?: string
   enable?: number | string
+  /** 按所属部门精确筛选，同时适用于 listUsers 与 export */
+  deptId?: LongId
   page?: number
   size?: number
 }
@@ -58,8 +62,9 @@ export interface UserRegisterVO {
   mobile: string
 }
 
-/** 添加用户请求（复用注册字段，支持同步分配角色） */
+/** 添加用户请求（同步建立用户-部门、用户-角色，并为所选角色追加角色-部门关联） */
 export interface UserAddVO extends UserRegisterVO {
+  deptId?: LongId | null
   roleIds?: LongId[]
 }
 
@@ -69,6 +74,8 @@ export interface UserUpdateVO {
   email: string
   mobile: string
   enable?: number
+  /** 所属部门ID，后端会校验部门存在性 */
+  deptId?: LongId | null
 }
 
 export interface ChangePasswordVO {
@@ -106,6 +113,12 @@ export interface RoleAssignVO {
   userIds?: LongId[]
   menuIds?: LongId[]
   deptIds?: LongId[]
+}
+
+/** 按角色追加部门关联（后端内部 Feign 契约，由 user/add 服务端自动触发） */
+export interface DeptRoleAssignVO {
+  roleIds: LongId[]
+  deptId: LongId
 }
 
 export interface SysMenuDTO {

@@ -85,8 +85,9 @@ export const userApi = {
     formData.append('file', file)
     return request<string>({ url: '/users/user/import', method: 'POST', data: formData })
   },
-  exportUsers: (fileName = '用户数据.xlsx') =>
-    downloadFile({ url: '/users/user/export', method: 'GET', fileName }),
+  /** 导出用户：与 listUsers 使用相同的 UserQueryVO 查询条件（含 deptId） */
+  exportUsers: (params?: UserQueryVO, fileName = '用户数据.xlsx') =>
+    downloadFile({ url: '/users/user/export', method: 'GET', params, fileName }),
   importTemplate: (fileName = '用户导入模板.xlsx') =>
     downloadFile({ url: '/users/user/importTemplate', method: 'GET', fileName }),
 }
@@ -129,6 +130,9 @@ export const deptApi = {
   save: (data: SysDeptVO) => request<null>({ url: '/systems/sysDept/save', method: 'POST', data }),
   update: (data: SysDeptVO) => request<null>({ url: '/systems/sysDept/update', method: 'POST', data }),
   remove: (id: LongId) => request<null>({ url: '/systems/sysDept/remove', method: 'DELETE', params: { id } }),
+  /** 查询指定ID中实际存在的部门ID（校验用户/角色所关联部门的有效性） */
+  listExistingIds: (ids: LongId[]) =>
+    request<LongId[]>({ url: '/systems/sysDept/listExistingIds', params: { ids: ids.join(',') }, silent: true }),
 }
 
 /** 字典管理（对应 SysDictController 与 sql/sys_sql.sql 中 system:dict:* 权限码） */

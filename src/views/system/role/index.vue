@@ -16,6 +16,7 @@ import {
 import Pagination from '@/components/Pagination.vue'
 import { useUserStore } from '@/stores/user'
 import { formatDateTime } from '@/utils/format'
+import { collectDeptIds, uniqueIds, verifyExistingDeptIds } from '@/utils/dept'
 
 const userStore = useUserStore()
 const loading = ref(false)
@@ -45,6 +46,14 @@ const list = computed(() => {
   return filteredRoles.value.slice(start, start + query.size)
 })
 const total = computed(() => filteredRoles.value.length)
+
+async function loadDepts() {
+  try {
+    deptTree.value = (await deptApi.listTree()) ?? []
+  } catch {
+    // 保留已有部门树，避免校验时因网络抖动清空选项
+  }
+}
 
 async function loadAll() {
   loading.value = true
@@ -80,6 +89,10 @@ const dialogVisible = ref(false)
 const dialogTitle = ref('新增角色')
 const editingId = ref<LongId | null>(null)
 const formRef = ref<FormInstance>()
+const formDeptTreeRef = ref<InstanceType<typeof ElTree>>()
+const formDefaultDeptKeys = ref<LongId[]>([])
+const deptBindLoadError = ref(false)
+const submitting = ref(false)
 const form = reactive({
   roleName: '',
   roleCode: '',
@@ -99,14 +112,19 @@ const rules: FormRules = {
 function openCreate() {
   editingId.value = null
   dialogTitle.value = '新增角色'
+  formDefaultDeptKeys.value = []
+  deptBindLoadError.value = false
   Object.assign(form, { roleName: '', roleCode: '', sortNo: 0, status: 1, remark: '' })
   formRef.value?.clearValidate()
   dialogVisible.value = true
+  void loadDepts()
 }
 
-function openEdit(row: SysRoleDTO) {
+async function openEdit(row: SysRoleDTO) {
   editingId.value = row.id
   dialogTitle.value = `编辑角色 · ${row.roleName}`
+  formDefaultDeptKeys.value = []
+  deptBindLoadError.value = false
   Object.assign(form, {
     roleName: row.roleName,
     roleCode: row.roleCode,
@@ -115,29 +133,92 @@ function openEdit(row: SysRoleDTO) {
     remark: row.remark ?? '',
   })
   formRef.value?.clearValidate()
+  // 编辑前先读取已绑定部门，防止 assignDepts 全量覆盖时误清空原有部门关联
+  assignLoading.value = true
+  try {
+    formDefaultDeptKeys.value = (await roleApi.listDeptIdsByRoleId(row.id)) ?? []
+  } catch {
+    deptBindLoadError.value = true
+    ElMessage.warning('已关联部门加载失败，本次保存仅更新角色信息，不会覆盖原有部门关联')
+  } finally {
+    assignLoading.value = false
+  }
   dialogVisible.value = true
+  void loadDepts()
+}
+
+/** 读取角色表单中勾选的部门 ID（含半选父节点，与后端 t_sys_role_dept 写入口径一致） */
+function readFormDeptIds(): LongId[] {
+  if (!formDeptTreeRef.value) return []
+  const checked = formDeptTreeRef.value.getCheckedKeys(false)
+  const halfChecked = formDeptTreeRef.value.getHalfCheckedKeys()
+  return uniqueIds([...checked, ...halfChecked])
+}
+
+/** 校验并写入角色-部门关联（assignDepts 为全量替换语义） */
+async function bindRoleDepts(roleId: LongId, force: boolean) {
+  const selected = readFormDeptIds()
+  if (!selected.length && !force) return
+  const existing = await verifyExistingDeptIds(selected)
+  const valid = selected.filter((id) => existing.has(String(id)))
+  if (valid.length !== selected.length) {
+    ElMessage.warning('部分所选部门已不存在，已自动移除后保存角色-部门关联')
+  }
+  await roleApi.assignDepts(roleId, valid)
 }
 
 async function handleSubmit() {
   if (!formRef.value) return
   const valid = await formRef.value.validate().catch(() => false)
   if (!valid) return
+  const roleCode = form.roleCode.trim()
+  if (allRoles.value.some((item) => item.roleCode === roleCode && String(item.id) !== String(editingId.value ?? ''))) {
+    ElMessage.error('角色编码已存在，请更换')
+    return
+  }
   const payload: SysRoleVO = {
-    roleName: form.roleName,
-    roleCode: form.roleCode,
+    roleName: form.roleName.trim(),
+    roleCode,
     sortNo: form.sortNo,
     status: form.status,
     remark: form.remark,
     ...(editingId.value !== null ? { id: editingId.value } : {}),
   }
+  const currentId = editingId.value
+  const isCreate = currentId === null
+  submitting.value = true
+  let savedRoleId: LongId | null = null
+  let saved = false
   try {
-    if (editingId.value === null) await roleApi.save(payload)
-    else await roleApi.update(payload)
-    ElMessage.success(editingId.value === null ? '新增角色成功' : '更新角色成功')
+    if (isCreate) {
+      await roleApi.save(payload)
+      // save 接口返回 Result<Void>，角色的唯一 roleCode 可用于取回新生成的角色 ID
+      const roles = (await roleApi.listAll()) ?? []
+      const created = roles.find((item) => item.roleCode === roleCode)
+      if (!created) throw new Error('角色已创建，但未查询到新角色ID，部门关联未保存')
+      savedRoleId = created.id
+      saved = true
+      await bindRoleDepts(created.id, false)
+    } else {
+      savedRoleId = currentId
+      await roleApi.update(payload)
+      saved = true
+      if (!deptBindLoadError.value) await bindRoleDepts(currentId, true)
+    }
+    ElMessage.success(isCreate ? '新增角色成功' : '更新角色成功')
     dialogVisible.value = false
     await loadAll()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '保存失败')
+    if (saved && savedRoleId !== null) {
+      // 角色信息已落库但部门绑定失败时，刷新列表并引导用户在「数据部门」中重试
+      dialogVisible.value = false
+      await loadAll()
+      const role = allRoles.value.find((item) => String(item.id) === String(savedRoleId))
+      if (role) await openAssignDepts(role)
+    }
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -265,17 +346,14 @@ async function openAssignDepts(row: SysRoleDTO) {
   assignRole.value = row
   assignDeptsLoading.value = true
   try {
-    defaultCheckedDeptKeys.value = await roleApi.listDeptIdsByRoleId(row.id)
+    const [assigned] = await Promise.all([roleApi.listDeptIdsByRoleId(row.id), loadDepts()])
+    defaultCheckedDeptKeys.value = assigned ?? []
   } catch {
     defaultCheckedDeptKeys.value = []
   } finally {
     assignDeptsLoading.value = false
   }
   assignDeptsVisible.value = true
-}
-
-function collectDeptIds(nodes: SysDeptDTO[]): LongId[] {
-  return nodes.flatMap((node) => [node.id, ...(node.children ? collectDeptIds(node.children) : [])])
 }
 
 function setDeptCheck(all: boolean) {
@@ -286,9 +364,14 @@ async function handleAssignDeptsSubmit() {
   if (!assignRole.value || !deptTreeRef.value) return
   const checked = deptTreeRef.value.getCheckedKeys(false)
   const halfChecked = deptTreeRef.value.getHalfCheckedKeys()
-  const deptIds = Array.from(new Set<LongId>([...checked, ...halfChecked]))
+  const selected = uniqueIds([...checked, ...halfChecked])
   assignDeptsLoading.value = true
   try {
+    const existing = await verifyExistingDeptIds(selected)
+    const deptIds = selected.filter((id) => existing.has(String(id)))
+    if (deptIds.length !== selected.length) {
+      ElMessage.warning('部分所选部门已不存在，已自动移除后保存关联')
+    }
     await roleApi.assignDepts(assignRole.value.id, deptIds)
     ElMessage.success(`已为「${assignRole.value.roleName}」分配 ${deptIds.length} 个数据权限部门`)
     assignDeptsVisible.value = false
@@ -309,7 +392,7 @@ onMounted(loadAll)
     <div class="page-header">
       <div>
         <h1 class="page-title">角色管理</h1>
-        <p class="page-desc">维护角色信息，分配菜单与按钮级权限，以及角色关联用户</p>
+        <p class="page-desc">维护角色信息，绑定角色与部门，分配菜单与按钮级权限及角色关联用户</p>
       </div>
       <el-button v-permission="'system:role:list'" type="primary" :icon="'Plus'" @click="openCreate">
         新增角色
@@ -383,13 +466,37 @@ onMounted(loadAll)
       />
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="500px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="560px" destroy-on-close>
+      <el-alert
+        v-if="deptBindLoadError"
+        type="warning"
+        :closable="false"
+        show-icon
+        title="已关联部门加载失败，本次保存仅更新角色信息，不会覆盖原有部门关联"
+        class="load-error"
+      />
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
         <el-form-item label="角色名称" prop="roleName">
           <el-input v-model="form.roleName" placeholder="请输入角色名称" />
         </el-form-item>
         <el-form-item label="角色编码" prop="roleCode">
           <el-input v-model="form.roleCode" placeholder="如：system_admin" />
+        </el-form-item>
+        <el-form-item label="绑定部门">
+          <el-tree
+            ref="formDeptTreeRef"
+            v-loading="assignLoading"
+            :data="deptTree"
+            :props="{ children: 'children', label: 'deptName' }"
+            :default-checked-keys="formDefaultDeptKeys"
+            :default-expand-all="true"
+            node-key="id"
+            show-checkbox
+            class="permission-tree"
+          />
+          <div class="form-hint">
+            勾选该角色可访问的数据权限部门，保存角色时通过 assignDepts 同步写入 t_sys_role_dept
+          </div>
         </el-form-item>
         <el-form-item label="排序">
           <el-input-number v-model="form.sortNo" :min="0" :max="999" />
@@ -406,7 +513,7 @@ onMounted(loadAll)
       </el-form>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit">确定</el-button>
+        <el-button type="primary" :loading="submitting" :disabled="assignLoading" @click="handleSubmit">确定</el-button>
       </template>
     </el-dialog>
 
@@ -509,6 +616,14 @@ code {
   background: #f1f5f9;
   padding: 2px 6px;
   border-radius: 4px;
+}
+
+.form-hint {
+  width: 100%;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--app-muted);
 }
 
 .assign-toolbar {
