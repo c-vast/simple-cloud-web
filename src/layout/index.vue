@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
 import SidebarMenu from './components/SidebarMenu.vue'
 import { useAppStore } from '@/stores/app'
 import { useUserStore } from '@/stores/user'
 import type { AppRouteMeta } from '@/router'
 
+const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
@@ -19,9 +21,9 @@ async function handleCommand(command: string) {
     await router.push('/profile/password')
   } else if (command === 'logout') {
     try {
-      await ElMessageBox.confirm('确定要退出当前账号吗？', '退出登录', {
-        confirmButtonText: '退出',
-        cancelButtonText: '取消',
+      await ElMessageBox.confirm(t('layout.logoutConfirm'), t('layout.logoutTitle'), {
+        confirmButtonText: t('layout.logoutButton'),
+        cancelButtonText: t('common.cancel'),
         type: 'warning',
       })
     } catch {
@@ -41,7 +43,7 @@ async function handleCommand(command: string) {
         <div class="logo-mark"><el-icon><DataBoard /></el-icon></div>
         <div v-show="!appStore.sidebarCollapsed" class="logo-text">
           <strong>Admin Pro</strong>
-          <span>后台管理系统</span>
+          <span>{{ t('common.appSubtitle') }}</span>
         </div>
       </div>
       <el-scrollbar class="sidebar-scroll">
@@ -49,7 +51,7 @@ async function handleCommand(command: string) {
       </el-scrollbar>
       <div v-show="!appStore.sidebarCollapsed" class="sidebar-footer">
         <el-icon><Lock /></el-icon>
-        <span>按钮级权限 · 安全可控</span>
+        <span>{{ t('layout.sidebarFooter') }}</span>
       </div>
     </aside>
 
@@ -67,7 +69,7 @@ async function handleCommand(command: string) {
           <div class="logo-mark"><el-icon><DataBoard /></el-icon></div>
           <div class="logo-text">
             <strong>Admin Pro</strong>
-            <span>后台管理系统</span>
+            <span>{{ t('common.appSubtitle') }}</span>
           </div>
         </div>
         <el-scrollbar class="sidebar-scroll">
@@ -84,7 +86,7 @@ async function handleCommand(command: string) {
           </el-button>
           <el-breadcrumb separator="/" class="breadcrumb">
             <el-breadcrumb-item v-for="item in breadcrumbs" :key="item.path">
-              {{ (item.meta as AppRouteMeta).title }}
+              {{ t((item.meta as AppRouteMeta).title ?? '') }}
             </el-breadcrumb-item>
           </el-breadcrumb>
         </div>
@@ -102,10 +104,10 @@ async function handleCommand(command: string) {
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="password">
-                  <el-icon><Key /></el-icon>修改密码
+                  <el-icon><Key /></el-icon>{{ t('layout.changePassword') }}
                 </el-dropdown-item>
                 <el-dropdown-item command="logout" divided>
-                  <el-icon><SwitchButton /></el-icon>退出登录
+                  <el-icon><SwitchButton /></el-icon>{{ t('layout.logout') }}
                 </el-dropdown-item>
               </el-dropdown-menu>
             </template>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox, ElTree, type FormInstance, type FormRules } from 'element-plus'
 import {
   deptApi,
@@ -18,6 +19,7 @@ import { useUserStore } from '@/stores/user'
 import { formatDateTime } from '@/utils/format'
 import { collectDeptIds, uniqueIds, verifyExistingDeptIds } from '@/utils/dept'
 
+const { t } = useI18n()
 const userStore = useUserStore()
 const loading = ref(false)
 const loadError = ref('')
@@ -68,7 +70,7 @@ async function loadAll() {
     menuTree.value = menus ?? []
     deptTree.value = depts ?? []
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : '加载角色列表失败'
+    loadError.value = error instanceof Error ? error.message : t('role.loadFailed')
   } finally {
     loading.value = false
   }
@@ -86,8 +88,11 @@ function handleReset() {
 
 // ---- 角色新增 / 编辑 ----
 const dialogVisible = ref(false)
-const dialogTitle = ref('新增角色')
 const editingId = ref<LongId | null>(null)
+const editingName = ref('')
+const dialogTitle = computed(() =>
+  editingId.value === null ? t('role.createTitle') : t('role.editTitle', { name: editingName.value }),
+)
 const formRef = ref<FormInstance>()
 const formDeptTreeRef = ref<InstanceType<typeof ElTree>>()
 const formDefaultDeptKeys = ref<LongId[]>([])
@@ -101,17 +106,17 @@ const form = reactive({
   remark: '',
 })
 
-const rules: FormRules = {
-  roleName: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
+const rules = computed<FormRules>(() => ({
+  roleName: [{ required: true, message: t('role.roleNameRequired'), trigger: 'blur' }],
   roleCode: [
-    { required: true, message: '请输入角色编码', trigger: 'blur' },
-    { pattern: /^[a-zA-Z0-9_]+$/, message: '仅支持字母、数字和下划线', trigger: 'blur' },
+    { required: true, message: t('role.roleCodeRequired'), trigger: 'blur' },
+    { pattern: /^[a-zA-Z0-9_]+$/, message: t('role.roleCodeFormat'), trigger: 'blur' },
   ],
-}
+}))
 
 function openCreate() {
   editingId.value = null
-  dialogTitle.value = '新增角色'
+  editingName.value = ''
   formDefaultDeptKeys.value = []
   deptBindLoadError.value = false
   Object.assign(form, { roleName: '', roleCode: '', sortNo: 0, status: 1, remark: '' })
@@ -122,7 +127,7 @@ function openCreate() {
 
 async function openEdit(row: SysRoleDTO) {
   editingId.value = row.id
-  dialogTitle.value = `编辑角色 · ${row.roleName}`
+  editingName.value = row.roleName
   formDefaultDeptKeys.value = []
   deptBindLoadError.value = false
   Object.assign(form, {
@@ -139,7 +144,7 @@ async function openEdit(row: SysRoleDTO) {
     formDefaultDeptKeys.value = (await roleApi.listDeptIdsByRoleId(row.id)) ?? []
   } catch {
     deptBindLoadError.value = true
-    ElMessage.warning('已关联部门加载失败，本次保存仅更新角色信息，不会覆盖原有部门关联')
+    ElMessage.warning(t('role.deptLoadWarning'))
   } finally {
     assignLoading.value = false
   }
@@ -162,7 +167,7 @@ async function bindRoleDepts(roleId: LongId, force: boolean) {
   const existing = await verifyExistingDeptIds(selected)
   const valid = selected.filter((id) => existing.has(String(id)))
   if (valid.length !== selected.length) {
-    ElMessage.warning('部分所选部门已不存在，已自动移除后保存角色-部门关联')
+    ElMessage.warning(t('role.deptRemovedWarning'))
   }
   await roleApi.assignDepts(roleId, valid)
 }
@@ -173,7 +178,7 @@ async function handleSubmit() {
   if (!valid) return
   const roleCode = form.roleCode.trim()
   if (allRoles.value.some((item) => item.roleCode === roleCode && String(item.id) !== String(editingId.value ?? ''))) {
-    ElMessage.error('角色编码已存在，请更换')
+    ElMessage.error(t('role.roleCodeExists'))
     return
   }
   const payload: SysRoleVO = {
@@ -195,7 +200,7 @@ async function handleSubmit() {
       // save 接口返回 Result<Void>，角色的唯一 roleCode 可用于取回新生成的角色 ID
       const roles = (await roleApi.listAll()) ?? []
       const created = roles.find((item) => item.roleCode === roleCode)
-      if (!created) throw new Error('角色已创建，但未查询到新角色ID，部门关联未保存')
+      if (!created) throw new Error(t('role.createIdMissing'))
       savedRoleId = created.id
       saved = true
       await bindRoleDepts(created.id, false)
@@ -205,11 +210,11 @@ async function handleSubmit() {
       saved = true
       if (!deptBindLoadError.value) await bindRoleDepts(currentId, true)
     }
-    ElMessage.success(isCreate ? '新增角色成功' : '更新角色成功')
+    ElMessage.success(isCreate ? t('role.createSuccess') : t('role.updateSuccess'))
     dialogVisible.value = false
     await loadAll()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '保存失败')
+    ElMessage.error(error instanceof Error ? error.message : t('common.saveFailed'))
     if (saved && savedRoleId !== null) {
       // 角色信息已落库但部门绑定失败时，刷新列表并引导用户在「数据部门」中重试
       dialogVisible.value = false
@@ -224,21 +229,21 @@ async function handleSubmit() {
 
 async function handleDelete(row: SysRoleDTO) {
   try {
-    await ElMessageBox.confirm(`确定要删除角色「${row.roleName}」吗？关联的用户角色关系将同步移除。`, '删除角色', {
+    await ElMessageBox.confirm(t('role.deleteConfirm', { name: row.roleName }), t('role.deleteTitle'), {
       type: 'warning',
-      confirmButtonText: '确定删除',
-      cancelButtonText: '取消',
+      confirmButtonText: t('common.deleteConfirm'),
+      cancelButtonText: t('common.cancel'),
     })
   } catch {
     return
   }
   try {
     await roleApi.remove(row.id)
-    ElMessage.success('删除成功')
+    ElMessage.success(t('common.deleteSuccess'))
     if (list.value.length === 1 && query.page > 1) query.page--
     await loadAll()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '删除失败')
+    ElMessage.error(error instanceof Error ? error.message : t('common.deleteFailed'))
   }
 }
 
@@ -266,7 +271,7 @@ async function openAssign(row: SysRoleDTO) {
     defaultCheckedKeys.value = await roleApi.listMenuIdsByRoleId(row.id)
   } catch (error) {
     defaultCheckedKeys.value = []
-    ElMessage.error(error instanceof Error ? error.message : '加载角色权限失败')
+    ElMessage.error(error instanceof Error ? error.message : t('role.assignPermissionFailed'))
   } finally {
     assignLoading.value = false
   }
@@ -289,10 +294,10 @@ async function handleAssignSubmit() {
   assignLoading.value = true
   try {
     await roleApi.assignMenus(assignRole.value.id, menuIds)
-    ElMessage.success(`已为「${assignRole.value.roleName}」分配 ${menuIds.length} 项菜单/按钮权限`)
+    ElMessage.success(t('role.assignPermissionSuccess', { name: assignRole.value.roleName, count: menuIds.length }))
     assignVisible.value = false
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '权限分配失败')
+    ElMessage.error(error instanceof Error ? error.message : t('role.assignFailed'))
   } finally {
     assignLoading.value = false
   }
@@ -316,7 +321,7 @@ async function openAssignUsers(row: SysRoleDTO) {
     userOptions.value = users.records ?? []
     selectedUserIds.value = (assigned ?? []).map((u) => u.id)
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '加载角色用户失败')
+    ElMessage.error(error instanceof Error ? error.message : t('role.assignUsersFailed'))
   } finally {
     assignUsersLoading.value = false
   }
@@ -327,10 +332,10 @@ async function handleAssignUsersSubmit() {
   assignUsersLoading.value = true
   try {
     await roleApi.assignUsers(assignRole.value.id, selectedUserIds.value)
-    ElMessage.success('角色用户分配成功')
+    ElMessage.success(t('role.assignUsersSuccess'))
     assignUsersVisible.value = false
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '分配用户失败')
+    ElMessage.error(error instanceof Error ? error.message : t('role.assignUsersSubmitFailed'))
   } finally {
     assignUsersLoading.value = false
   }
@@ -370,10 +375,10 @@ async function handleAssignDeptsSubmit() {
     const existing = await verifyExistingDeptIds(selected)
     const deptIds = selected.filter((id) => existing.has(String(id)))
     if (deptIds.length !== selected.length) {
-      ElMessage.warning('部分所选部门已不存在，已自动移除后保存关联')
+      ElMessage.warning(t('role.assignDeptsRemovedWarning'))
     }
     await roleApi.assignDepts(assignRole.value.id, deptIds)
-    ElMessage.success(`已为「${assignRole.value.roleName}」分配 ${deptIds.length} 个数据权限部门`)
+    ElMessage.success(t('role.assignDeptsSuccess', { name: assignRole.value.roleName, count: deptIds.length }))
     assignDeptsVisible.value = false
   } catch {
     // 请求拦截器已统一提示错误
@@ -382,7 +387,7 @@ async function handleAssignDeptsSubmit() {
   }
 }
 
-const typeLabel: Record<number, string> = { 1: '目录', 2: '菜单', 3: '按钮' }
+const typeLabel: Record<number, string> = { 1: 'common.directory', 2: 'common.menu', 3: 'common.button' }
 
 onMounted(loadAll)
 </script>
@@ -391,67 +396,67 @@ onMounted(loadAll)
   <div>
     <div class="page-header">
       <div>
-        <h1 class="page-title">角色管理</h1>
-        <p class="page-desc">维护角色信息，绑定角色与部门，分配菜单与按钮级权限及角色关联用户</p>
+        <h1 class="page-title">{{ t('role.title') }}</h1>
+        <p class="page-desc">{{ t('role.desc') }}</p>
       </div>
       <el-button v-permission="'system:role:list'" type="primary" :icon="'Plus'" @click="openCreate">
-        新增角色
+        {{ t('role.create') }}
       </el-button>
     </div>
 
     <div class="page-card list-card">
       <div class="toolbar">
-        <el-input v-model="query.keyword" placeholder="搜索角色名称 / 编码" clearable style="width: 240px" @keyup.enter="handleSearch">
+        <el-input v-model="query.keyword" :placeholder="t('role.searchPlaceholder')" clearable style="width: 240px" @keyup.enter="handleSearch">
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 120px">
-          <el-option label="正常" :value="1" />
-          <el-option label="停用" :value="0" />
+        <el-select v-model="query.status" :placeholder="t('common.allStatus')" clearable style="width: 120px">
+          <el-option :label="t('common.enabled')" :value="1" />
+          <el-option :label="t('common.disabled')" :value="0" />
         </el-select>
-        <el-button type="primary" :icon="'Search'" @click="handleSearch">查询</el-button>
-        <el-button :icon="'Refresh'" @click="handleReset">重置</el-button>
+        <el-button type="primary" :icon="'Search'" @click="handleSearch">{{ t('common.search') }}</el-button>
+        <el-button :icon="'Refresh'" @click="handleReset">{{ t('common.reset') }}</el-button>
       </div>
 
       <el-alert v-if="loadError" :title="loadError" type="error" show-icon class="load-error">
         <template #default>
           <span>{{ loadError }}</span>
-          <el-button link type="danger" @click="loadAll">点击重试</el-button>
+          <el-button link type="danger" @click="loadAll">{{ t('common.retry') }}</el-button>
         </template>
       </el-alert>
 
       <div class="table-wrap">
-        <el-table v-loading="loading" :data="list" stripe row-key="id" empty-text="暂无角色数据">
+        <el-table v-loading="loading" :data="list" stripe row-key="id" :empty-text="t('common.noData')">
           <el-table-column type="expand" width="48">
             <template #default="{ row }">
               <div class="role-extra">
-                <span>角色编码：<code>{{ row.roleCode }}</code></span>
-                <span>排序：{{ row.sortNo }}</span>
-                <span>备注：{{ row.remark || '—' }}</span>
-                <span v-if="row.createTime">创建时间：{{ formatDateTime(row.createTime) }}</span>
+                <span>{{ t('role.extraCode') }}<code>{{ row.roleCode }}</code></span>
+                <span>{{ t('role.extraSort') }}{{ row.sortNo }}</span>
+                <span>{{ t('role.extraRemark') }}{{ row.remark || t('common.none') }}</span>
+                <span v-if="row.createTime">{{ t('role.extraCreateTime') }}{{ formatDateTime(row.createTime) }}</span>
               </div>
             </template>
           </el-table-column>
-          <el-table-column prop="id" label="ID" width="80" align="center" />
-          <el-table-column prop="roleName" label="角色名称" min-width="140" />
-          <el-table-column prop="roleCode" label="角色编码" min-width="140">
+          <el-table-column prop="id" :label="t('common.id')" width="80" align="center" />
+          <el-table-column prop="roleName" :label="t('role.roleName')" min-width="140" />
+          <el-table-column prop="roleCode" :label="t('role.roleCode')" min-width="140">
             <template #default="{ row }"><code>{{ row.roleCode }}</code></template>
           </el-table-column>
-          <el-table-column prop="remark" label="备注" min-width="200" show-overflow-tooltip />
-          <el-table-column prop="sortNo" label="排序" width="80" align="center" />
-          <el-table-column label="状态" width="96" align="center">
+          <el-table-column prop="remark" :label="t('common.remark')" min-width="200" show-overflow-tooltip />
+          <el-table-column prop="sortNo" :label="t('common.sort')" width="80" align="center" />
+          <el-table-column :label="t('common.status')" width="96" align="center">
             <template #default="{ row }">
               <span class="status-dot" :class="row.status === 1 ? 'status-enabled' : 'status-disabled'">
-                {{ row.status === 1 ? '正常' : '停用' }}
+                {{ row.status === 1 ? t('common.enabled') : t('common.disabled') }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column v-if="canAssign || canUpdate || canRemove" label="操作" width="360" fixed="right" align="center">
+          <el-table-column v-if="canAssign || canUpdate || canRemove" :label="t('common.action')" width="360" fixed="right" align="center">
             <template #default="{ row }">
-              <el-button v-if="canAssign" link type="primary" :icon="'Key'" @click="openAssign(row)">分配权限</el-button>
-              <el-button v-if="canAssign" link type="primary" :icon="'OfficeBuilding'" @click="openAssignDepts(row)">数据部门</el-button>
-              <el-button v-if="canAssign" link type="primary" :icon="'User'" @click="openAssignUsers(row)">分配用户</el-button>
-              <el-button v-if="canUpdate" link type="primary" :icon="'Edit'" @click="openEdit(row)">编辑</el-button>
-              <el-button v-if="canRemove" link type="danger" :icon="'Delete'" @click="handleDelete(row)">删除</el-button>
+              <el-button v-if="canAssign" link type="primary" :icon="'Key'" @click="openAssign(row)">{{ t('role.assignPermission') }}</el-button>
+              <el-button v-if="canAssign" link type="primary" :icon="'OfficeBuilding'" @click="openAssignDepts(row)">{{ t('role.assignDepts') }}</el-button>
+              <el-button v-if="canAssign" link type="primary" :icon="'User'" @click="openAssignUsers(row)">{{ t('role.assignUsers') }}</el-button>
+              <el-button v-if="canUpdate" link type="primary" :icon="'Edit'" @click="openEdit(row)">{{ t('common.edit') }}</el-button>
+              <el-button v-if="canRemove" link type="danger" :icon="'Delete'" @click="handleDelete(row)">{{ t('common.delete') }}</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -472,17 +477,17 @@ onMounted(loadAll)
         type="warning"
         :closable="false"
         show-icon
-        title="已关联部门加载失败，本次保存仅更新角色信息，不会覆盖原有部门关联"
+        :title="t('role.deptLoadWarning')"
         class="load-error"
       />
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
-        <el-form-item label="角色名称" prop="roleName">
-          <el-input v-model="form.roleName" placeholder="请输入角色名称" />
+        <el-form-item :label="t('role.roleName')" prop="roleName">
+          <el-input v-model="form.roleName" :placeholder="t('role.roleNameRequired')" />
         </el-form-item>
-        <el-form-item label="角色编码" prop="roleCode">
-          <el-input v-model="form.roleCode" placeholder="如：system_admin" />
+        <el-form-item :label="t('role.roleCode')" prop="roleCode">
+          <el-input v-model="form.roleCode" :placeholder="t('role.roleCodePlaceholder')" />
         </el-form-item>
-        <el-form-item label="绑定部门">
+        <el-form-item :label="t('role.bindDepts')">
           <el-tree
             ref="formDeptTreeRef"
             v-loading="assignLoading"
@@ -495,34 +500,34 @@ onMounted(loadAll)
             class="permission-tree"
           />
           <div class="form-hint">
-            勾选该角色可访问的数据权限部门，保存角色时通过 assignDepts 同步写入 t_sys_role_dept
+            {{ t('role.bindDeptsHint') }}
           </div>
         </el-form-item>
-        <el-form-item label="排序">
+        <el-form-item :label="t('common.sort')">
           <el-input-number v-model="form.sortNo" :min="0" :max="999" />
         </el-form-item>
-        <el-form-item label="状态">
+        <el-form-item :label="t('common.status')">
           <el-radio-group v-model="form.status">
-            <el-radio :value="1">正常</el-radio>
-            <el-radio :value="0">停用</el-radio>
+            <el-radio :value="1">{{ t('common.enabled') }}</el-radio>
+            <el-radio :value="0">{{ t('common.disabled') }}</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="选填" />
+        <el-form-item :label="t('common.remark')">
+          <el-input v-model="form.remark" type="textarea" :rows="2" :placeholder="t('common.optional')" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" :disabled="assignLoading" @click="handleSubmit">确定</el-button>
+        <el-button @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="submitting" :disabled="assignLoading" @click="handleSubmit">{{ t('common.confirm') }}</el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="assignVisible" :title="`分配权限 · ${assignRole?.roleName ?? ''}`" width="580px" destroy-on-close>
+    <el-dialog v-model="assignVisible" :title="t('role.assignPermissionTitle', { name: assignRole?.roleName ?? '' })" width="580px" destroy-on-close>
       <div class="assign-toolbar">
-        <span>勾选目录、菜单与按钮；父子节点自动联动，对应后端 t_sys_role_menu</span>
+        <span>{{ t('role.assignPermissionHint') }}</span>
         <div>
-          <el-button link type="primary" @click="setTreeCheck(true)">全选</el-button>
-          <el-button link type="primary" @click="setTreeCheck(false)">清空</el-button>
+          <el-button link type="primary" @click="setTreeCheck(true)">{{ t('common.selectAll') }}</el-button>
+          <el-button link type="primary" @click="setTreeCheck(false)">{{ t('common.clear') }}</el-button>
         </div>
       </div>
       <el-tree
@@ -540,34 +545,34 @@ onMounted(loadAll)
           <span class="tree-node">
             <span>{{ data.name }}</span>
             <el-tag size="small" :type="data.type === 3 ? 'warning' : 'info'" effect="plain">
-              {{ typeLabel[data.type] ?? data.type }}
+              {{ t(typeLabel[data.type] ?? String(data.type)) }}
             </el-tag>
             <code v-if="data.permission" class="tree-code">{{ data.permission }}</code>
           </span>
         </template>
       </el-tree>
       <template #footer>
-        <el-button @click="assignVisible = false">取消</el-button>
-        <el-button type="primary" :loading="assignLoading" @click="handleAssignSubmit">保存分配</el-button>
+        <el-button @click="assignVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="assignLoading" @click="handleAssignSubmit">{{ t('common.saveAssignment') }}</el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="assignUsersVisible" :title="`分配用户 · ${assignRole?.roleName ?? ''}`" width="520px" destroy-on-close>
-      <el-select v-model="selectedUserIds" multiple filterable placeholder="请选择用户" style="width: 100%">
+    <el-dialog v-model="assignUsersVisible" :title="t('role.assignUsersTitle', { name: assignRole?.roleName ?? '' })" width="520px" destroy-on-close>
+      <el-select v-model="selectedUserIds" multiple filterable :placeholder="t('role.assignUsersPlaceholder')" style="width: 100%">
         <el-option v-for="item in userOptions" :key="item.id" :label="`${item.nickname} (${item.username})`" :value="item.id" />
       </el-select>
       <template #footer>
-        <el-button @click="assignUsersVisible = false">取消</el-button>
-        <el-button type="primary" :loading="assignUsersLoading" @click="handleAssignUsersSubmit">保存分配</el-button>
+        <el-button @click="assignUsersVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="assignUsersLoading" @click="handleAssignUsersSubmit">{{ t('common.saveAssignment') }}</el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="assignDeptsVisible" :title="`数据权限部门 · ${assignRole?.roleName ?? ''}`" width="520px" destroy-on-close>
+    <el-dialog v-model="assignDeptsVisible" :title="t('role.assignDeptsTitle', { name: assignRole?.roleName ?? '' })" width="520px" destroy-on-close>
       <div class="assign-toolbar">
-        <span>勾选该角色可访问的数据权限部门，对应后端 t_sys_role_dept</span>
+        <span>{{ t('role.assignDeptsHint') }}</span>
         <div>
-          <el-button link type="primary" @click="setDeptCheck(true)">全选</el-button>
-          <el-button link type="primary" @click="setDeptCheck(false)">清空</el-button>
+          <el-button link type="primary" @click="setDeptCheck(true)">{{ t('common.selectAll') }}</el-button>
+          <el-button link type="primary" @click="setDeptCheck(false)">{{ t('common.clear') }}</el-button>
         </div>
       </div>
       <el-tree
@@ -582,8 +587,8 @@ onMounted(loadAll)
         class="permission-tree"
       />
       <template #footer>
-        <el-button @click="assignDeptsVisible = false">取消</el-button>
-        <el-button type="primary" :loading="assignDeptsLoading" @click="handleAssignDeptsSubmit">保存分配</el-button>
+        <el-button @click="assignDeptsVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="assignDeptsLoading" @click="handleAssignDeptsSubmit">{{ t('common.saveAssignment') }}</el-button>
       </template>
     </el-dialog>
   </div>

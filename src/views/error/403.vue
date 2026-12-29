@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 
 const router = useRouter()
+const { t } = useI18n()
 </script>
 
 <template>
@@ -9,11 +11,11 @@ const router = useRouter()
     <div class="page-card error-card">
       <div class="error-icon danger"><el-icon><Lock /></el-icon></div>
       <h1>403</h1>
-      <h2>没有权限访问该页面</h2>
-      <p>当前账号的角色未被授予此菜单权限，请联系系统管理员进行授权。</p>
+      <h2>{{ t('error.forbiddenTitle') }}</h2>
+      <p>{{ t('error.forbiddenDesc') }}</p>
       <div class="error-actions">
-        <el-button type="primary" @click="router.replace('/dashboard')">返回工作台</el-button>
-        <el-button @click="router.back()">返回上一页</el-button>
+        <el-button type="primary" @click="router.replace('/dashboard')">{{ t('error.backDashboard') }}</el-button>
+        <el-button @click="router.back()">{{ t('error.backPrevious') }}</el-button>
       </div>
     </div>
   </div>

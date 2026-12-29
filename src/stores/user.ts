@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { authApi, type ChangePasswordVO, type LoginParams, type LongId, type SysMenuDTO, type UserDetailDTO } from '@/api'
 import { clearTokens, getAccessToken, getRefreshToken, setTokens } from '@/api/request'
+import { i18n } from '@/locales'
 import { parseJwtClaims } from '@/utils/jwt'
 
 const SUPER_ADMIN_PERMISSION = '*:*:*'
@@ -16,7 +17,7 @@ export const useUserStore = defineStore('user', () => {
   const roleCodes = ref<string[]>([])
   const menus = ref<SysMenuDTO[]>([])
 
-  const nickname = computed(() => userInfo.value?.nickname || username.value || '未登录')
+  const nickname = computed(() => userInfo.value?.nickname || username.value || i18n.global.t('common.notLoggedIn'))
   const roles = computed(() => roleCodes.value)
   const isSuperAdmin = computed(() => permissions.value.includes(SUPER_ADMIN_PERMISSION))
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
   deptApi,
@@ -18,6 +19,7 @@ import { useUserStore } from '@/stores/user'
 import { formatDateTime } from '@/utils/format'
 import { buildDeptNameMap, uniqueIds, verifyExistingDeptIds } from '@/utils/dept'
 
+const { t } = useI18n()
 const userStore = useUserStore()
 const loading = ref(false)
 const submitting = ref(false)
@@ -73,7 +75,7 @@ async function loadList() {
     list.value = res.records ?? []
     total.value = res.total ?? 0
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : '加载用户列表失败'
+    loadError.value = error instanceof Error ? error.message : t('user.loadFailed')
   } finally {
     loading.value = false
   }
@@ -111,8 +113,11 @@ function handleReset() {
 
 // ---- 新增 / 编辑用户 ----
 const dialogVisible = ref(false)
-const dialogTitle = ref('新增用户')
 const editingId = ref<LongId | null>(null)
+const editingUsername = ref('')
+const dialogTitle = computed(() =>
+  editingId.value === null ? t('user.createTitle') : t('user.editTitle', { name: editingUsername.value }),
+)
 const originalDeptId = ref<LongId | null>(null)
 const formRef = ref<FormInstance>()
 const form = reactive({
@@ -126,27 +131,27 @@ const form = reactive({
   roleIds: [] as LongId[],
 })
 
-const rules: FormRules = {
+const rules = computed<FormRules>(() => ({
   username: [
-    { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 3, max: 20, message: '长度在 3 到 20 个字符', trigger: 'blur' },
+    { required: true, message: t('user.usernameRequired'), trigger: 'blur' },
+    { min: 3, max: 20, message: t('user.usernameLength'), trigger: 'blur' },
   ],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
-  nickname: [{ required: true, message: '请输入昵称', trigger: 'blur' }],
+  password: [{ required: true, message: t('user.passwordRequired'), trigger: 'blur' }],
+  nickname: [{ required: true, message: t('user.nicknameRequired'), trigger: 'blur' }],
   email: [
-    { required: true, message: '请输入邮箱', trigger: 'blur' },
-    { type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' },
+    { required: true, message: t('user.emailRequired'), trigger: 'blur' },
+    { type: 'email', message: t('user.emailInvalid'), trigger: 'blur' },
   ],
   mobile: [
-    { required: true, message: '请输入手机号', trigger: 'blur' },
-    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号', trigger: 'blur' },
+    { required: true, message: t('user.mobileRequired'), trigger: 'blur' },
+    { pattern: /^1[3-9]\d{9}$/, message: t('user.mobileInvalid'), trigger: 'blur' },
   ],
-}
+}))
 
 function openCreate() {
   editingId.value = null
+  editingUsername.value = ''
   originalDeptId.value = null
-  dialogTitle.value = '新增用户'
   Object.assign(form, {
     username: '',
     password: '',
@@ -164,8 +169,8 @@ function openCreate() {
 
 function openEdit(row: UserDetailDTO) {
   editingId.value = row.id
+  editingUsername.value = row.username
   originalDeptId.value = row.deptId ?? null
-  dialogTitle.value = `编辑用户 · ${row.username}`
   Object.assign(form, {
     username: row.username,
     password: '',
@@ -186,7 +191,7 @@ async function resolveDeptId(deptId: LongId | null): Promise<LongId | null> {
   if (deptId === null || deptId === undefined || deptId === '') return null
   const existing = await verifyExistingDeptIds([deptId])
   if (!existing.has(String(deptId))) {
-    throw new Error('所选部门不存在或已被删除，请重新选择')
+    throw new Error(t('user.deptNotFound'))
   }
   return deptId
 }
@@ -210,7 +215,7 @@ async function handleSubmit() {
         roleIds,
       }
       await userApi.create(payload)
-      ElMessage.success('添加用户成功')
+      ElMessage.success(t('user.createSuccess'))
     } else {
       let deptId = await resolveDeptId(form.deptId)
       // 后端 updateById 忽略 null 字段，清空选择时保留原部门，避免前后端关联不一致
@@ -224,12 +229,12 @@ async function handleSubmit() {
         ...(deptId !== null ? { deptId } : {}),
       }
       await userApi.update(payload)
-      ElMessage.success('更新用户成功')
+      ElMessage.success(t('user.updateSuccess'))
     }
     dialogVisible.value = false
     await loadList()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '保存失败')
+    ElMessage.error(error instanceof Error ? error.message : t('common.saveFailed'))
   } finally {
     submitting.value = false
   }
@@ -239,30 +244,30 @@ async function handleToggleEnable(row: UserDetailDTO) {
   const nextEnable = row.enable === 1 ? 0 : 1
   try {
     await userApi.updateEnable(row.id, nextEnable)
-    ElMessage.success(nextEnable === 1 ? '已启用该用户' : '已禁用该用户')
+    ElMessage.success(nextEnable === 1 ? t('user.enableSuccess') : t('user.disableSuccess'))
     await loadList()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '操作失败')
+    ElMessage.error(error instanceof Error ? error.message : t('common.actionFailed'))
   }
 }
 
 async function handleDelete(row: UserDetailDTO) {
   try {
-    await ElMessageBox.confirm(`确定要删除用户「${row.nickname} (${row.username})」吗？`, '删除用户', {
+    await ElMessageBox.confirm(t('user.deleteConfirm', { name: row.nickname, username: row.username }), t('user.deleteTitle'), {
       type: 'warning',
-      confirmButtonText: '确定删除',
-      cancelButtonText: '取消',
+      confirmButtonText: t('common.deleteConfirm'),
+      cancelButtonText: t('common.cancel'),
     })
   } catch {
     return
   }
   try {
     await userApi.remove(row.id)
-    ElMessage.success('删除成功')
+    ElMessage.success(t('common.deleteSuccess'))
     if (list.value.length === 1 && query.page > 1) query.page--
     await loadList()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '删除失败')
+    ElMessage.error(error instanceof Error ? error.message : t('common.deleteFailed'))
   }
 }
 
@@ -271,12 +276,12 @@ const resetVisible = ref(false)
 const resetTarget = ref<UserDetailDTO | null>(null)
 const resetFormRef = ref<FormInstance>()
 const resetForm = reactive({ newPassword: '' })
-const resetRules: FormRules = {
+const resetRules = computed<FormRules>(() => ({
   newPassword: [
-    { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, message: '密码长度不能少于 6 位', trigger: 'blur' },
+    { required: true, message: t('profile.newPasswordRequired'), trigger: 'blur' },
+    { min: 6, message: t('user.newPasswordMin'), trigger: 'blur' },
   ],
-}
+}))
 
 function openResetPassword(row: UserDetailDTO) {
   resetTarget.value = row
@@ -292,10 +297,10 @@ async function handleResetPassword() {
   submitting.value = true
   try {
     await userApi.resetPassword({ userId: resetTarget.value.id, newPassword: resetForm.newPassword })
-    ElMessage.success('密码重置成功')
+    ElMessage.success(t('user.resetSuccess'))
     resetVisible.value = false
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '重置密码失败')
+    ElMessage.error(error instanceof Error ? error.message : t('user.resetFailed'))
   } finally {
     submitting.value = false
   }
@@ -310,9 +315,12 @@ async function handleBatchEnable(enable: number) {
   if (!selectedIds.value.length) return
   try {
     await ElMessageBox.confirm(
-      `确定要${enable === 1 ? '启用' : '禁用'}已选的 ${selectedIds.value.length} 个用户吗？`,
-      '批量操作',
-      { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' },
+      t('user.batchEnableConfirm', {
+        action: enable === 1 ? t('common.enable') : t('common.disable'),
+        count: selectedIds.value.length,
+      }),
+      t('user.batchTitle'),
+      { type: 'warning', confirmButtonText: t('common.confirm'), cancelButtonText: t('common.cancel') },
     )
   } catch {
     return
@@ -320,7 +328,11 @@ async function handleBatchEnable(enable: number) {
   batchLoading.value = true
   try {
     await userApi.batchUpdateEnable(selectedIds.value, enable)
-    ElMessage.success(`已${enable === 1 ? '启用' : '禁用'} ${selectedIds.value.length} 个用户`)
+    ElMessage.success(
+      enable === 1
+        ? t('user.batchEnableSuccess', { count: selectedIds.value.length })
+        : t('user.batchDisableSuccess', { count: selectedIds.value.length }),
+    )
     selectedIds.value = []
     await loadList()
   } catch {
@@ -334,9 +346,9 @@ async function handleBatchRemove() {
   if (!selectedIds.value.length) return
   try {
     await ElMessageBox.confirm(
-      `确定要删除已选的 ${selectedIds.value.length} 个用户吗？该操作不可恢复。`,
-      '批量删除',
-      { type: 'warning', confirmButtonText: '确定删除', cancelButtonText: '取消' },
+      t('user.batchRemoveConfirm', { count: selectedIds.value.length }),
+      t('user.batchRemoveTitle'),
+      { type: 'warning', confirmButtonText: t('common.deleteConfirm'), cancelButtonText: t('common.cancel') },
     )
   } catch {
     return
@@ -345,7 +357,7 @@ async function handleBatchRemove() {
   batchLoading.value = true
   try {
     await userApi.batchRemove(selectedIds.value)
-    ElMessage.success(`已删除 ${removedCount} 个用户`)
+    ElMessage.success(t('user.batchRemoveSuccess', { count: removedCount }))
     selectedIds.value = []
     if (list.value.length === removedCount && query.page > 1) query.page--
     await loadList()
@@ -367,7 +379,7 @@ async function handleImportFile(event: Event) {
   batchLoading.value = true
   try {
     const message = await userApi.importUsers(file)
-    ElMessage.success(message || '用户导入成功')
+    ElMessage.success(message || t('user.importSuccess'))
     await loadList()
   } catch {
     // 请求拦截器已统一提示错误
@@ -405,15 +417,15 @@ onMounted(() => {
   <div>
     <div class="page-header">
       <div>
-        <h1 class="page-title">用户管理</h1>
-        <p class="page-desc">管理系统账号、所属部门、启用状态与登录密码，支持按部门等多条件分页查询</p>
+        <h1 class="page-title">{{ t('user.title') }}</h1>
+        <p class="page-desc">{{ t('user.desc') }}</p>
       </div>
       <div class="header-actions">
-        <el-button v-if="canImport" :icon="'Upload'" :loading="batchLoading" @click="handleImportClick">导入用户</el-button>
-        <el-button v-if="canImport" :icon="'Download'" @click="handleImportTemplate">导入模板</el-button>
-        <el-button v-if="canExport" :icon="'Download'" @click="handleExport">导出用户</el-button>
+        <el-button v-if="canImport" :icon="'Upload'" :loading="batchLoading" @click="handleImportClick">{{ t('user.import') }}</el-button>
+        <el-button v-if="canImport" :icon="'Download'" @click="handleImportTemplate">{{ t('user.importTemplate') }}</el-button>
+        <el-button v-if="canExport" :icon="'Download'" @click="handleExport">{{ t('user.export') }}</el-button>
         <el-button v-if="canCreate" type="primary" :icon="'Plus'" @click="openCreate">
-          新增用户
+          {{ t('user.create') }}
         </el-button>
       </div>
     </div>
@@ -423,23 +435,23 @@ onMounted(() => {
     <div class="page-card list-card">
       <div class="toolbar">
         <el-select v-model="query.field" style="width: 110px">
-          <el-option label="用户名" value="username" />
-          <el-option label="昵称" value="nickname" />
-          <el-option label="手机号" value="mobile" />
-          <el-option label="邮箱" value="email" />
+          <el-option :label="t('user.username')" value="username" />
+          <el-option :label="t('user.nickname')" value="nickname" />
+          <el-option :label="t('user.mobile')" value="mobile" />
+          <el-option :label="t('user.email')" value="email" />
         </el-select>
         <el-input
           v-model="query.keyword"
-          placeholder="请输入搜索关键字"
+          :placeholder="t('common.searchKeyword')"
           clearable
           style="width: 220px"
           @keyup.enter="handleSearch"
         >
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-select v-model="query.enable" placeholder="全部状态" clearable style="width: 120px">
-          <el-option label="已启用" :value="1" />
-          <el-option label="已禁用" :value="0" />
+        <el-select v-model="query.enable" :placeholder="t('common.allStatus')" clearable style="width: 120px">
+          <el-option :label="t('common.isEnabled')" :value="1" />
+          <el-option :label="t('common.isDisabled')" :value="0" />
         </el-select>
         <el-tree-select
           v-model="query.deptId"
@@ -448,23 +460,23 @@ onMounted(() => {
           node-key="id"
           default-expand-all
           clearable
-          placeholder="全部部门"
+          :placeholder="t('user.allDepts')"
           style="width: 200px"
         />
-        <el-button type="primary" :icon="'Search'" @click="handleSearch">查询</el-button>
-        <el-button :icon="'Refresh'" @click="handleReset">重置</el-button>
+        <el-button type="primary" :icon="'Search'" @click="handleSearch">{{ t('common.search') }}</el-button>
+        <el-button :icon="'Refresh'" @click="handleReset">{{ t('common.reset') }}</el-button>
         <template v-if="selectedIds.length">
-          <span class="selected-hint">已选 {{ selectedIds.length }} 项</span>
-          <el-button v-if="canUpdate" :loading="batchLoading" @click="handleBatchEnable(1)">批量启用</el-button>
-          <el-button v-if="canUpdate" :loading="batchLoading" @click="handleBatchEnable(0)">批量禁用</el-button>
-          <el-button v-if="canRemove" type="danger" :loading="batchLoading" @click="handleBatchRemove">批量删除</el-button>
+          <span class="selected-hint">{{ t('common.selectedCount', { count: selectedIds.length }) }}</span>
+          <el-button v-if="canUpdate" :loading="batchLoading" @click="handleBatchEnable(1)">{{ t('user.batchEnable') }}</el-button>
+          <el-button v-if="canUpdate" :loading="batchLoading" @click="handleBatchEnable(0)">{{ t('user.batchDisable') }}</el-button>
+          <el-button v-if="canRemove" type="danger" :loading="batchLoading" @click="handleBatchRemove">{{ t('user.batchRemove') }}</el-button>
         </template>
       </div>
 
       <el-alert v-if="loadError" :title="loadError" type="error" show-icon class="load-error">
         <template #default>
           <span>{{ loadError }}</span>
-          <el-button link type="danger" @click="loadList">点击重试</el-button>
+          <el-button link type="danger" @click="loadList">{{ t('common.retry') }}</el-button>
         </template>
       </el-alert>
 
@@ -474,42 +486,42 @@ onMounted(() => {
           :data="list"
           stripe
           row-key="id"
-          empty-text="暂无符合条件的用户数据"
+          :empty-text="t('user.emptyText')"
           @selection-change="handleSelectionChange"
         >
           <el-table-column type="selection" width="46" align="center" :selectable="() => canUpdate || canRemove" />
-          <el-table-column prop="id" label="ID" width="80" align="center" />
-          <el-table-column prop="username" label="用户名" min-width="120" show-overflow-tooltip />
-          <el-table-column prop="nickname" label="昵称" min-width="110" show-overflow-tooltip />
-          <el-table-column prop="email" label="邮箱" min-width="180" show-overflow-tooltip />
-          <el-table-column prop="mobile" label="手机号" min-width="130" />
-          <el-table-column label="所属部门" min-width="130" show-overflow-tooltip>
+          <el-table-column prop="id" :label="t('common.id')" width="80" align="center" />
+          <el-table-column prop="username" :label="t('user.username')" min-width="120" show-overflow-tooltip />
+          <el-table-column prop="nickname" :label="t('user.nickname')" min-width="110" show-overflow-tooltip />
+          <el-table-column prop="email" :label="t('user.email')" min-width="180" show-overflow-tooltip />
+          <el-table-column prop="mobile" :label="t('user.mobile')" min-width="130" />
+          <el-table-column :label="t('user.dept')" min-width="130" show-overflow-tooltip>
             <template #default="{ row }">
               {{ row.deptId !== null && row.deptId !== undefined
-                ? (deptNameMap.get(String(row.deptId)) ?? `部门 #${row.deptId}`)
-                : '—' }}
+                ? (deptNameMap.get(String(row.deptId)) ?? t('user.deptFallback', { id: row.deptId }))
+                : t('common.none') }}
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="96" align="center">
+          <el-table-column :label="t('common.status')" width="96" align="center">
             <template #default="{ row }">
               <span class="status-dot" :class="row.enable === 1 ? 'status-enabled' : 'status-disabled'">
-                {{ row.enable === 1 ? '启用' : '禁用' }}
+                {{ row.enable === 1 ? t('user.statusEnabled') : t('user.statusDisabled') }}
               </span>
             </template>
           </el-table-column>
-          <el-table-column label="创建时间" min-width="160">
+          <el-table-column :label="t('user.createTime')" min-width="160">
             <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
           </el-table-column>
-          <el-table-column v-if="canUpdate || canRemove || canResetPassword" label="操作" width="250" fixed="right" align="center">
+          <el-table-column v-if="canUpdate || canRemove || canResetPassword" :label="t('common.action')" width="250" fixed="right" align="center">
             <template #default="{ row }">
-              <el-button v-if="canUpdate" link type="primary" :icon="'Edit'" @click="openEdit(row)">编辑</el-button>
+              <el-button v-if="canUpdate" link type="primary" :icon="'Edit'" @click="openEdit(row)">{{ t('common.edit') }}</el-button>
               <el-button v-if="canUpdate" link type="warning" @click="handleToggleEnable(row)">
-                {{ row.enable === 1 ? '禁用' : '启用' }}
+                {{ row.enable === 1 ? t('common.disable') : t('common.enable') }}
               </el-button>
               <el-button v-if="canResetPassword" link type="primary" :icon="'Key'" @click="openResetPassword(row)">
-                重置密码
+                {{ t('user.resetPassword') }}
               </el-button>
-              <el-button v-if="canRemove" link type="danger" :icon="'Delete'" @click="handleDelete(row)">删除</el-button>
+              <el-button v-if="canRemove" link type="danger" :icon="'Delete'" @click="handleDelete(row)">{{ t('common.delete') }}</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -526,22 +538,22 @@ onMounted(() => {
 
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="520px" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px">
-        <el-form-item label="用户名" prop="username">
-          <el-input v-model="form.username" placeholder="请输入用户名" :disabled="editingId !== null" />
+        <el-form-item :label="t('user.username')" prop="username">
+          <el-input v-model="form.username" :placeholder="t('user.usernameRequired')" :disabled="editingId !== null" />
         </el-form-item>
-        <el-form-item v-if="editingId === null" label="密码" prop="password">
-          <el-input v-model="form.password" type="password" show-password placeholder="请输入初始密码" />
+        <el-form-item v-if="editingId === null" :label="t('user.password')" prop="password">
+          <el-input v-model="form.password" type="password" show-password :placeholder="t('user.initialPassword')" />
         </el-form-item>
-        <el-form-item label="昵称" prop="nickname">
-          <el-input v-model="form.nickname" placeholder="请输入昵称" />
+        <el-form-item :label="t('user.nickname')" prop="nickname">
+          <el-input v-model="form.nickname" :placeholder="t('user.nicknameRequired')" />
         </el-form-item>
-        <el-form-item label="邮箱" prop="email">
-          <el-input v-model="form.email" placeholder="name@example.com" />
+        <el-form-item :label="t('user.email')" prop="email">
+          <el-input v-model="form.email" :placeholder="t('user.emailPlaceholder')" />
         </el-form-item>
-        <el-form-item label="手机号" prop="mobile">
-          <el-input v-model="form.mobile" placeholder="请输入 11 位手机号" maxlength="11" />
+        <el-form-item :label="t('user.mobile')" prop="mobile">
+          <el-input v-model="form.mobile" :placeholder="t('user.mobilePlaceholder')" maxlength="11" />
         </el-form-item>
-        <el-form-item label="所属部门" prop="deptId">
+        <el-form-item :label="t('user.dept')" prop="deptId">
           <el-tree-select
             v-model="form.deptId"
             :data="deptTree"
@@ -549,40 +561,40 @@ onMounted(() => {
             node-key="id"
             default-expand-all
             :clearable="editingId === null || originalDeptId === null"
-            placeholder="请选择所属部门（选填）"
+            :placeholder="t('user.deptPlaceholder')"
             style="width: 100%"
           />
           <div v-if="editingId === null" class="form-hint">
-            指定部门时，后端同步建立用户-部门关联，并向所选角色追加该部门的数据权限关联
+            {{ t('user.deptFormHint') }}
           </div>
         </el-form-item>
-        <el-form-item v-if="editingId === null" label="角色" prop="roleIds">
-          <el-select v-model="form.roleIds" multiple filterable clearable placeholder="请选择角色（可多选，选填）" style="width: 100%">
+        <el-form-item v-if="editingId === null" :label="t('user.role')" prop="roleIds">
+          <el-select v-model="form.roleIds" multiple filterable clearable :placeholder="t('user.rolePlaceholder')" style="width: 100%">
             <el-option v-for="item in roleOptions" :key="item.id" :label="`${item.roleName} (${item.roleCode})`" :value="item.id" />
           </el-select>
         </el-form-item>
-        <el-form-item v-if="editingId !== null" label="状态">
+        <el-form-item v-if="editingId !== null" :label="t('common.status')">
           <el-radio-group v-model="form.enable">
-            <el-radio :value="1">启用</el-radio>
-            <el-radio :value="0">禁用</el-radio>
+            <el-radio :value="1">{{ t('user.statusEnabled') }}</el-radio>
+            <el-radio :value="0">{{ t('user.statusDisabled') }}</el-radio>
           </el-radio-group>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleSubmit">确定</el-button>
+        <el-button @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="submitting" @click="handleSubmit">{{ t('common.confirm') }}</el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="resetVisible" :title="`重置密码 · ${resetTarget?.username ?? ''}`" width="420px" destroy-on-close>
+    <el-dialog v-model="resetVisible" :title="t('user.resetPasswordTitle', { name: resetTarget?.username ?? '' })" width="420px" destroy-on-close>
       <el-form ref="resetFormRef" :model="resetForm" :rules="resetRules" label-width="90px">
-        <el-form-item label="新密码" prop="newPassword">
-          <el-input v-model="resetForm.newPassword" type="password" show-password placeholder="请输入新密码（至少 6 位）" />
+        <el-form-item :label="t('user.newPassword')" prop="newPassword">
+          <el-input v-model="resetForm.newPassword" type="password" show-password :placeholder="t('user.newPasswordPlaceholder')" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="resetVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleResetPassword">确认重置</el-button>
+        <el-button @click="resetVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="submitting" @click="handleResetPassword">{{ t('user.confirmReset') }}</el-button>
       </template>
     </el-dialog>
   </div>

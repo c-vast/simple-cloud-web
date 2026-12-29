@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { deptApi, type LongId, type SysDeptDTO, type SysDeptVO } from '@/api'
 import { useUserStore } from '@/stores/user'
 
+const { t } = useI18n()
 const userStore = useUserStore()
 const loading = ref(false)
 const loadError = ref('')
@@ -46,7 +48,7 @@ async function loadTree() {
     deptTree.value = (await deptApi.listTree()) ?? []
     tableKey.value++
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : '加载部门树失败'
+    loadError.value = error instanceof Error ? error.message : t('dept.loadFailed')
   } finally {
     loading.value = false
   }
@@ -69,7 +71,12 @@ function handleReset() {
 
 // ---- 新增 / 编辑部门 ----
 const dialogVisible = ref(false)
-const dialogTitle = ref('新增部门')
+const dialogMode = ref<'createRoot' | 'createChild' | 'edit'>('createRoot')
+const editingName = ref('')
+const dialogTitle = computed(() => {
+  if (dialogMode.value === 'edit') return t('dept.editTitle', { name: editingName.value })
+  return dialogMode.value === 'createChild' ? t('dept.createChild') : t('dept.createRoot')
+})
 const editingId = ref<LongId | null>(null)
 const excludedIds = ref<Set<LongId>>(new Set())
 const formRef = ref<FormInstance>()
@@ -82,10 +89,10 @@ const form = reactive({
   status: 1,
 })
 
-const rules: FormRules = {
-  deptName: [{ required: true, message: '请输入部门名称', trigger: 'blur' }],
-  phone: [{ pattern: /^[0-9+\- ]{6,20}$/, message: '请输入正确的联系电话', trigger: 'blur' }],
-}
+const rules = computed<FormRules>(() => ({
+  deptName: [{ required: true, message: t('dept.deptNameRequired'), trigger: 'blur' }],
+  phone: [{ pattern: /^[0-9+\- ]{6,20}$/, message: t('dept.phoneInvalid'), trigger: 'blur' }],
+}))
 
 function collectDescendantIds(node: SysDeptDTO, result: Set<LongId>) {
   result.add(node.id)
@@ -93,7 +100,7 @@ function collectDescendantIds(node: SysDeptDTO, result: Set<LongId>) {
 }
 
 const parentOptions = computed(() => {
-  const root = { id: 0 as LongId, deptName: '顶级部门', disabled: false }
+  const root = { id: 0 as LongId, deptName: t('dept.root'), disabled: false }
   const options = flatten(deptTree.value)
     .filter((item) => !excludedIds.value.has(item.id))
     .map((item) => ({ id: item.id, deptName: item.deptName, disabled: false }))
@@ -108,7 +115,7 @@ function resetForm() {
 function openCreate(parentId: LongId = 0) {
   editingId.value = null
   excludedIds.value = new Set()
-  dialogTitle.value = parentId ? '新增子部门' : '新增顶级部门'
+  dialogMode.value = parentId ? 'createChild' : 'createRoot'
   resetForm()
   form.parentId = parentId
   dialogVisible.value = true
@@ -118,7 +125,8 @@ function openEdit(row: SysDeptDTO) {
   editingId.value = row.id
   excludedIds.value = new Set()
   collectDescendantIds(row, excludedIds.value)
-  dialogTitle.value = `编辑部门 · ${row.deptName}`
+  dialogMode.value = 'edit'
+  editingName.value = row.deptName
   Object.assign(form, {
     parentId: row.parentId ?? 0,
     deptName: row.deptName,
@@ -147,7 +155,7 @@ async function handleSubmit() {
   try {
     if (editingId.value === null) await deptApi.save(payload)
     else await deptApi.update(payload)
-    ElMessage.success(editingId.value === null ? '新增部门成功' : '更新部门成功')
+    ElMessage.success(editingId.value === null ? t('dept.createSuccess') : t('dept.updateSuccess'))
     dialogVisible.value = false
     await loadTree()
   } catch {
@@ -158,16 +166,16 @@ async function handleSubmit() {
 async function handleDelete(row: SysDeptDTO) {
   try {
     await ElMessageBox.confirm(
-      `确定要删除部门「${row.deptName}」吗？存在子部门时后端将拒绝删除。`,
-      '删除部门',
-      { type: 'warning', confirmButtonText: '确定删除', cancelButtonText: '取消' },
+      t('dept.deleteConfirm', { name: row.deptName }),
+      t('dept.deleteTitle'),
+      { type: 'warning', confirmButtonText: t('common.deleteConfirm'), cancelButtonText: t('common.cancel') },
     )
   } catch {
     return
   }
   try {
     await deptApi.remove(row.id)
-    ElMessage.success('删除成功')
+    ElMessage.success(t('common.deleteSuccess'))
     await loadTree()
   } catch {
     // 请求拦截器已统一提示错误
@@ -181,11 +189,11 @@ onMounted(loadTree)
   <div>
     <div class="page-header">
       <div>
-        <h1 class="page-title">部门管理</h1>
-        <p class="page-desc">维护组织架构树，支持新增下级部门、负责人与联系电话配置，并作为角色数据权限部门来源</p>
+        <h1 class="page-title">{{ t('dept.title') }}</h1>
+        <p class="page-desc">{{ t('dept.desc') }}</p>
       </div>
       <el-button v-permission="'system:dept:save'" type="primary" :icon="'Plus'" @click="openCreate()">
-        新增部门
+        {{ t('dept.create') }}
       </el-button>
     </div>
 
@@ -193,26 +201,26 @@ onMounted(loadTree)
       <div class="toolbar">
         <el-input
           v-model="query.keyword"
-          placeholder="搜索部门名称 / 负责人 / 电话"
+          :placeholder="t('dept.searchPlaceholder')"
           clearable
           style="width: 250px"
           @keyup.enter="handleSearch"
         >
           <template #prefix><el-icon><Search /></el-icon></template>
         </el-input>
-        <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 120px" @change="handleSearch">
-          <el-option label="正常" :value="1" />
-          <el-option label="停用" :value="0" />
+        <el-select v-model="query.status" :placeholder="t('common.allStatus')" clearable style="width: 120px" @change="handleSearch">
+          <el-option :label="t('common.enabled')" :value="1" />
+          <el-option :label="t('common.disabled')" :value="0" />
         </el-select>
-        <el-button type="primary" :icon="'Search'" @click="handleSearch">查询</el-button>
-        <el-button :icon="'Refresh'" @click="handleReset">重置</el-button>
-        <el-button :icon="'Sort'" @click="toggleExpand">{{ expandAll ? '折叠全部' : '展开全部' }}</el-button>
+        <el-button type="primary" :icon="'Search'" @click="handleSearch">{{ t('common.search') }}</el-button>
+        <el-button :icon="'Refresh'" @click="handleReset">{{ t('common.reset') }}</el-button>
+        <el-button :icon="'Sort'" @click="toggleExpand">{{ expandAll ? t('common.collapseAll') : t('common.expandAll') }}</el-button>
       </div>
 
       <el-alert v-if="loadError" :title="loadError" type="error" show-icon class="load-error">
         <template #default>
           <span>{{ loadError }}</span>
-          <el-button link type="danger" @click="loadTree">点击重试</el-button>
+          <el-button link type="danger" @click="loadTree">{{ t('common.retry') }}</el-button>
         </template>
       </el-alert>
 
@@ -225,37 +233,37 @@ onMounted(loadTree)
           :tree-props="{ children: 'children' }"
           :default-expand-all="expandAll"
           stripe
-          empty-text="暂无部门数据"
+          :empty-text="t('dept.emptyText')"
         >
-          <el-table-column prop="deptName" label="部门名称" min-width="220" />
-          <el-table-column prop="id" label="ID" width="90" align="center" />
-          <el-table-column prop="sortNo" label="排序" width="80" align="center" />
-          <el-table-column prop="leader" label="负责人" min-width="120">
-            <template #default="{ row }">{{ row.leader || '—' }}</template>
+          <el-table-column prop="deptName" :label="t('dept.deptName')" min-width="220" />
+          <el-table-column prop="id" :label="t('common.id')" width="90" align="center" />
+          <el-table-column prop="sortNo" :label="t('common.sort')" width="80" align="center" />
+          <el-table-column prop="leader" :label="t('dept.leader')" min-width="120">
+            <template #default="{ row }">{{ row.leader || t('common.none') }}</template>
           </el-table-column>
-          <el-table-column prop="phone" label="联系电话" min-width="150">
-            <template #default="{ row }">{{ row.phone || '—' }}</template>
+          <el-table-column prop="phone" :label="t('dept.phone')" min-width="150">
+            <template #default="{ row }">{{ row.phone || t('common.none') }}</template>
           </el-table-column>
-          <el-table-column label="状态" width="96" align="center">
+          <el-table-column :label="t('common.status')" width="96" align="center">
             <template #default="{ row }">
               <span class="status-dot" :class="row.status === 1 ? 'status-enabled' : 'status-disabled'">
-                {{ row.status === 1 ? '正常' : '停用' }}
+                {{ row.status === 1 ? t('common.enabled') : t('common.disabled') }}
               </span>
             </template>
           </el-table-column>
           <el-table-column
             v-if="canCreate || canUpdate || canRemove"
-            label="操作"
+            :label="t('common.action')"
             width="230"
             fixed="right"
             align="center"
           >
             <template #default="{ row }">
               <el-button v-if="canCreate" link type="primary" :icon="'Plus'" @click="openCreate(row.id)">
-                新增下级
+                {{ t('dept.createChildTitle') }}
               </el-button>
-              <el-button v-if="canUpdate" link type="primary" :icon="'Edit'" @click="openEdit(row)">编辑</el-button>
-              <el-button v-if="canRemove" link type="danger" :icon="'Delete'" @click="handleDelete(row)">删除</el-button>
+              <el-button v-if="canUpdate" link type="primary" :icon="'Edit'" @click="openEdit(row)">{{ t('common.edit') }}</el-button>
+              <el-button v-if="canRemove" link type="danger" :icon="'Delete'" @click="handleDelete(row)">{{ t('common.delete') }}</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -264,8 +272,8 @@ onMounted(loadTree)
 
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="520px" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="95px">
-        <el-form-item label="上级部门" prop="parentId">
-          <el-select v-model="form.parentId" placeholder="请选择上级部门" style="width: 100%">
+        <el-form-item :label="t('dept.parent')" prop="parentId">
+          <el-select v-model="form.parentId" :placeholder="t('dept.parentPlaceholder')" style="width: 100%">
             <el-option
               v-for="opt in parentOptions"
               :key="opt.id"
@@ -275,28 +283,28 @@ onMounted(loadTree)
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="部门名称" prop="deptName">
-          <el-input v-model="form.deptName" placeholder="请输入部门名称" />
+        <el-form-item :label="t('dept.deptName')" prop="deptName">
+          <el-input v-model="form.deptName" :placeholder="t('dept.deptNameRequired')" />
         </el-form-item>
-        <el-form-item label="排序">
+        <el-form-item :label="t('common.sort')">
           <el-input-number v-model="form.sortNo" :min="0" :max="999" />
         </el-form-item>
-        <el-form-item label="负责人" prop="leader">
-          <el-input v-model="form.leader" placeholder="选填" />
+        <el-form-item :label="t('dept.leader')" prop="leader">
+          <el-input v-model="form.leader" :placeholder="t('common.optional')" />
         </el-form-item>
-        <el-form-item label="联系电话" prop="phone">
-          <el-input v-model="form.phone" placeholder="选填，如 010-88886666" />
+        <el-form-item :label="t('dept.phone')" prop="phone">
+          <el-input v-model="form.phone" :placeholder="t('dept.phonePlaceholder')" />
         </el-form-item>
-        <el-form-item label="状态">
+        <el-form-item :label="t('common.status')">
           <el-radio-group v-model="form.status">
-            <el-radio :value="1">正常</el-radio>
-            <el-radio :value="0">停用</el-radio>
+            <el-radio :value="1">{{ t('common.enabled') }}</el-radio>
+            <el-radio :value="0">{{ t('common.disabled') }}</el-radio>
           </el-radio-group>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit">确定</el-button>
+        <el-button @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="handleSubmit">{{ t('common.confirm') }}</el-button>
       </template>
     </el-dialog>
   </div>

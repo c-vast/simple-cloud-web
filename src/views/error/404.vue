@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 
 const router = useRouter()
+const { t } = useI18n()
 </script>
 
 <template>
@@ -9,11 +11,11 @@ const router = useRouter()
     <div class="page-card error-card">
       <div class="error-icon"><el-icon><Compass /></el-icon></div>
       <h1>404</h1>
-      <h2>页面不存在</h2>
-      <p>您访问的页面可能已被移除，或者地址输入有误。</p>
+      <h2>{{ t('error.notFoundTitle') }}</h2>
+      <p>{{ t('error.notFoundDesc') }}</p>
       <div class="error-actions">
-        <el-button type="primary" @click="router.replace('/dashboard')">返回工作台</el-button>
-        <el-button @click="router.back()">返回上一页</el-button>
+        <el-button type="primary" @click="router.replace('/dashboard')">{{ t('error.backDashboard') }}</el-button>
+        <el-button @click="router.back()">{{ t('error.backPrevious') }}</el-button>
       </div>
     </div>
   </div>

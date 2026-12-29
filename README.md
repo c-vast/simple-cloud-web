@@ -65,6 +65,12 @@ npm run build
 
 后端 `SysDeptController` / `SysRoleController` / `SysMenuController` 未加 `@RequirePermission` 注解，部门、角色与权限管理页面目前按上述权限码在前端控制（超管 `*:*:*` 可见）；字典与用户、日志模块的按钮权限与后端 `@RequirePermission` 及 `sql/sys_sql.sql` 初始化菜单一一对应。如需对非超管开放部门管理，可在 `t_sys_menu` 增加 `system:dept:*` 权限码并按需补充后端注解。
 
+## 国际化
+
+项目基于 `vue-i18n`（Composition API 模式）实现中英文切换，内置 `zh-CN` 与 `en-US` 两套语言包，位于 `src/locales/`。登录页右上角语言下拉可实时切换界面文案、路由标题、Element Plus 组件（含分页、日期选择器与 `ElMessage`/`ElMessageBox` 等命令式组件）语言，并将选择持久化到 `localStorage`（`simple-cloud-locale`）；首次访问时根据浏览器语言自动选择，非中文环境默认英文。新增文案时请同时在 `zh-CN.ts` 和 `en-US.ts` 中补充对应 key（`en-US.ts` 通过 `typeof zhCN` 做类型约束以保证 key 一致）。
+
+后端对接：`simple-cloud` 最新提交 `56930f43`（`feat(i18n)`）按 `lang` 查询参数 > `X-Lang` 请求头 > `Accept-Language` 协商语言（默认 `zh-CN`，归一化为 `zh-CN` / `en-US`，并回写 `Content-Language`）。`src/api/request.ts` 的请求拦截器在所有请求（含 Excel 下载）中统一透传 `lang` 参数与 `X-Lang` 头，使后端校验提示、错误码消息及业务消息随所选语言返回；调用方显式传入的 `lang` 参数优先。
+
 ## 目录结构
 
 ```text
@@ -73,6 +79,7 @@ src/
 ├── components/     # 通用分页组件
 ├── directives/     # v-permission 按钮级权限指令
 ├── layout/         # 响应式布局（侧边栏、顶栏、移动端抽屉）
+├── locales/        # vue-i18n 实例、zh-CN / en-US 语言包与 Element Plus 语言映射
 ├── router/         # 路由与登录/权限守卫
 ├── stores/         # Pinia 用户态（JWT 解析、权限集合）与布局态
 ├── styles/         # 全局样式与 Element Plus 主题变量

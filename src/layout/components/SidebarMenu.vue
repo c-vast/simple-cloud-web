@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, type RouteRecordRaw } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { routes as appRoutes, type AppRouteMeta } from '@/router'
 import { useUserStore } from '@/stores/user'
+
+const { t } = useI18n()
 
 interface MenuItem {
   title: string
@@ -86,16 +89,16 @@ const activeMenu = computed(() => route.path)
       <el-sub-menu v-if="item.children && item.children.length" :index="item.path">
         <template #title>
           <el-icon v-if="item.icon"><component :is="item.icon" /></el-icon>
-          <span>{{ item.title }}</span>
+          <span>{{ t(item.title) }}</span>
         </template>
         <el-menu-item v-for="child in item.children" :key="child.path" :index="child.path">
           <el-icon v-if="child.icon"><component :is="child.icon" /></el-icon>
-          <span>{{ child.title }}</span>
+          <span>{{ t(child.title) }}</span>
         </el-menu-item>
       </el-sub-menu>
       <el-menu-item v-else :index="item.path">
         <el-icon v-if="item.icon"><component :is="item.icon" /></el-icon>
-        <span>{{ item.title }}</span>
+        <span>{{ t(item.title) }}</span>
       </el-menu-item>
     </template>
   </el-menu>

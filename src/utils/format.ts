@@ -1,3 +1,5 @@
+import { i18n } from '@/locales'
+
 export function formatDateTime(value?: string | Date | null): string {
   if (!value) return '—'
   const date = value instanceof Date ? value : new Date(value)
@@ -11,13 +13,15 @@ export function formatDate(value?: string | Date | null): string {
 }
 
 export function relativeTime(value?: string | null): string {
-  if (!value) return '从未登录'
+  const t = (key: string, named?: Record<string, unknown>) =>
+    named ? i18n.global.t(key, named) : i18n.global.t(key)
+  if (!value) return t('time.never')
   const timestamp = new Date(value).getTime()
   if (Number.isNaN(timestamp)) return value
   const diff = Date.now() - timestamp
-  if (diff < 60_000) return '刚刚'
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`
-  if (diff < 2_592_000_000) return `${Math.floor(diff / 86_400_000)} 天前`
+  if (diff < 60_000) return t('time.justNow')
+  if (diff < 3_600_000) return t('time.minutesAgo', { count: Math.floor(diff / 60_000) })
+  if (diff < 86_400_000) return t('time.hoursAgo', { count: Math.floor(diff / 3_600_000) })
+  if (diff < 2_592_000_000) return t('time.daysAgo', { count: Math.floor(diff / 86_400_000) })
   return formatDate(value)
 }

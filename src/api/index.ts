@@ -1,3 +1,4 @@
+import { i18n } from '@/locales'
 import { downloadFile, request, toFormParams } from './request'
 import type {
   ChangePasswordVO,
@@ -88,9 +89,9 @@ export const userApi = {
     return request<string>({ url: '/users/user/import', method: 'POST', data: formData })
   },
   /** 导出用户：与 listUsers 使用相同的 UserQueryVO 查询条件（含 deptId） */
-  exportUsers: (params?: UserQueryVO, fileName = '用户数据.xlsx') =>
+  exportUsers: (params?: UserQueryVO, fileName = i18n.global.t('user.exportFileName')) =>
     downloadFile({ url: '/users/user/export', method: 'GET', params, fileName }),
-  importTemplate: (fileName = '用户导入模板.xlsx') =>
+  importTemplate: (fileName = i18n.global.t('user.importTemplateFileName')) =>
     downloadFile({ url: '/users/user/importTemplate', method: 'GET', fileName }),
 }
 
@@ -176,7 +177,12 @@ export const logApi = {
   sync: (days = 90) =>
     request<number>({ url: '/systems/sysOperationLog/sync', method: 'POST', params: { days } }),
   export: (params: OperationLogQueryVO) =>
-    downloadFile({ url: '/systems/sysOperationLog/export', method: 'GET', params, fileName: '操作审计日志.xlsx' }),
+    downloadFile({
+      url: '/systems/sysOperationLog/export',
+      method: 'GET',
+      params,
+      fileName: i18n.global.t('log.exportFileName'),
+    }),
 }
 
 export * from './types'

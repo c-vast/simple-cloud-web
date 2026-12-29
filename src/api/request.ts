@@ -1,7 +1,11 @@
 import axios, { AxiosError, type AxiosInstance, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
+import { getAppLocale, i18n } from '@/locales'
 import { parseJsonSafely } from '@/utils/safeJson'
 import type { ApiResult } from './types'
+
+const t = (key: string, named?: Record<string, unknown>) =>
+  named ? i18n.global.t(key, named) : i18n.global.t(key)
 
 declare module 'axios' {
   interface AxiosRequestConfig {
@@ -52,6 +56,12 @@ const service: AxiosInstance = axios.create({
 service.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const token = getAccessToken()
   if (token) config.headers.Authorization = `Bearer ${token}`
+  // 与 simple-cloud 的 I18nGatewayFilter / I18nConfiguration 对齐：
+  // lang 查询参数 > X-Lang 请求头 > Accept-Language，统一透传当前语言标签
+  const params = config.params as Record<string, unknown> | undefined
+  const lang = typeof params?.lang === 'string' ? params.lang : getAppLocale()
+  config.headers['X-Lang'] = lang
+  config.params = { lang, ...params }
   return config
 })
 
@@ -81,12 +91,12 @@ service.interceptors.response.use(
         return payload.data as never
       }
       if (AUTH_CODES.includes(payload.code)) {
-        handleUnauthorized(payload.message || '登录已过期，请重新登录')
-        return Promise.reject(new Error(payload.message || '登录已过期'))
+        handleUnauthorized(payload.message || t('api.sessionExpired'))
+        return Promise.reject(new Error(payload.message || t('api.sessionExpiredShort')))
       }
-      const message = payload.message || `请求失败（${payload.code}）`
+      const message = payload.message || t('api.requestFailed', { code: payload.code })
       if (!response.config.silent) {
-        ElMessage.error(payload.code === 2004 ? `无权限访问：${message}` : message)
+        ElMessage.error(payload.code === 2004 ? t('api.noAccess', { message }) : message)
       }
       return Promise.reject(new Error(message))
     }
@@ -107,19 +117,19 @@ service.interceptors.response.use(
     const message = data.message
 
     if (status === 401 || (code !== undefined && AUTH_CODES.includes(code))) {
-      handleUnauthorized(message || '登录已过期，请重新登录')
-      return Promise.reject(new Error(message || '登录已过期'))
+      handleUnauthorized(message || t('api.sessionExpired'))
+      return Promise.reject(new Error(message || t('api.sessionExpiredShort')))
     }
     if (status === 403 || code === 2004) {
-      if (!error.config?.silent) ElMessage.error(message || '无权限访问该资源')
+      if (!error.config?.silent) ElMessage.error(message || t('api.forbidden'))
     } else if (status === 404) {
-      if (!error.config?.silent) ElMessage.error(message || '请求的接口不存在')
+      if (!error.config?.silent) ElMessage.error(message || t('api.notFound'))
     } else if (error.code === 'ECONNABORTED') {
-      if (!error.config?.silent) ElMessage.error('请求超时，请稍后重试')
+      if (!error.config?.silent) ElMessage.error(t('api.timeout'))
     } else {
-      if (!error.config?.silent) ElMessage.error(message || '网络连接异常，请检查网关服务')
+      if (!error.config?.silent) ElMessage.error(message || t('api.networkError'))
     }
-    return Promise.reject(new Error(message || '请求失败'))
+    return Promise.reject(new Error(message || t('api.requestError')))
   },
 )
 
@@ -165,8 +175,9 @@ export async function downloadFile(config: DownloadOptions): Promise<void> {
   })
   const blob = response.data
   if (!(blob instanceof Blob)) {
-    if (!config.silent) ElMessage.error('下载失败：服务端未返回文件数据')
-    throw new Error('下载失败：服务端未返回文件数据')
+    const message = t('api.downloadNoData')
+    if (!config.silent) ElMessage.error(message)
+    throw new Error(message)
   }
   if (blob.type.includes('application/json')) {
     let payload: ApiResult | undefined
@@ -177,12 +188,12 @@ export async function downloadFile(config: DownloadOptions): Promise<void> {
       // 响应体不是合法 JSON，按下载失败处理
     }
     if (payload && AUTH_CODES.includes(payload.code)) {
-      handleUnauthorized(payload.message || '登录已过期，请重新登录')
-      throw new Error(payload.message || '登录已过期')
+      handleUnauthorized(payload.message || t('api.sessionExpired'))
+      throw new Error(payload.message || t('api.sessionExpiredShort'))
     }
     const message = payload
-      ? payload.message || `下载失败（${payload.code}）`
-      : '下载失败：服务端返回了非文件数据'
+      ? payload.message || t('api.downloadFailed', { code: payload.code })
+      : t('api.downloadNonFile')
     if (!config.silent) ElMessage.error(message)
     throw new Error(message)
   }

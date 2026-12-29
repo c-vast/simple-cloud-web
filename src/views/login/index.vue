@@ -1,12 +1,19 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { localeOptions, setLocale, type AppLocale } from '@/locales'
 import { useUserStore } from '@/stores/user'
 
+const { locale, t } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
+
+function handleLocaleCommand(command: AppLocale) {
+  setLocale(command)
+}
 
 const formRef = ref<FormInstance>()
 const loading = ref(false)
@@ -17,10 +24,10 @@ const form = reactive({
   password: '',
 })
 
-const rules: FormRules = {
-  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
-}
+const rules = computed<FormRules>(() => ({
+  username: [{ required: true, message: t('login.usernameRequired'), trigger: 'blur' }],
+  password: [{ required: true, message: t('login.passwordRequired'), trigger: 'blur' }],
+}))
 
 async function handleSubmit() {
   if (!formRef.value) return
@@ -31,11 +38,11 @@ async function handleSubmit() {
   errorMessage.value = ''
   try {
     await userStore.login({ username: form.username.trim(), password: form.password })
-    ElMessage.success('登录成功，欢迎回来')
+    ElMessage.success(t('login.success'))
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
     await router.replace(redirect.startsWith('/') && !redirect.startsWith('/login') ? redirect : '/dashboard')
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : '登录失败，请稍后重试'
+    errorMessage.value = error instanceof Error ? error.message : t('login.failed')
   } finally {
     loading.value = false
   }
@@ -44,26 +51,48 @@ async function handleSubmit() {
 
 <template>
   <div class="login-page">
+    <div class="locale-switcher">
+      <el-dropdown trigger="click" @command="handleLocaleCommand">
+        <div class="locale-trigger" :title="t('layout.language')">
+          <el-icon><Globe /></el-icon>
+          <span>{{ locale === 'zh-CN' ? '中文' : 'EN' }}</span>
+          <el-icon><ArrowDown /></el-icon>
+        </div>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item
+              v-for="option in localeOptions"
+              :key="option.value"
+              :command="option.value"
+              :disabled="locale === option.value"
+            >
+              {{ option.label }}
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+    </div>
+
     <div class="login-brand">
       <div class="brand-inner">
         <div class="brand-logo">
           <div class="logo-mark"><el-icon><DataBoard /></el-icon></div>
           <span>Admin Pro</span>
         </div>
-        <h1>简洁、安全、可扩展的<br />企业级后台管理方案</h1>
-        <p class="brand-subtitle">对接 Simple Cloud 微服务后端，提供完整的用户认证、按钮级权限控制与操作审计能力。</p>
+        <h1>{{ t('login.brandLine1') }}<br />{{ t('login.brandLine2') }}</h1>
+        <p class="brand-subtitle">{{ t('login.brandSubtitle') }}</p>
         <div class="feature-list">
           <div class="feature-item">
             <el-icon><Key /></el-icon>
-            <span>细粒度按钮级权限控制</span>
+            <span>{{ t('login.featurePermission') }}</span>
           </div>
           <div class="feature-item">
             <el-icon><Monitor /></el-icon>
-            <span>桌面端与移动端自适应</span>
+            <span>{{ t('login.featureResponsive') }}</span>
           </div>
           <div class="feature-item">
             <el-icon><Document /></el-icon>
-            <span>完整系统日志与操作追踪</span>
+            <span>{{ t('login.featureAudit') }}</span>
           </div>
         </div>
       </div>
@@ -77,8 +106,8 @@ async function handleSubmit() {
           <div class="logo-mark"><el-icon><DataBoard /></el-icon></div>
           <strong>Admin Pro</strong>
         </div>
-        <h2>欢迎登录</h2>
-        <p class="login-subtitle">请输入 Simple Cloud 系统账号和密码</p>
+        <h2>{{ t('login.welcome') }}</h2>
+        <p class="login-subtitle">{{ t('login.subtitle') }}</p>
 
         <el-alert
           v-if="errorMessage"
@@ -90,36 +119,65 @@ async function handleSubmit() {
         />
 
         <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="handleSubmit">
-          <el-form-item label="用户名" prop="username">
-            <el-input v-model="form.username" size="large" placeholder="请输入用户名" clearable>
+          <el-form-item :label="t('login.username')" prop="username">
+            <el-input v-model="form.username" size="large" :placeholder="t('login.usernameRequired')" clearable>
               <template #prefix><el-icon><User /></el-icon></template>
             </el-input>
           </el-form-item>
-          <el-form-item label="密码" prop="password">
-            <el-input v-model="form.password" size="large" type="password" show-password placeholder="请输入密码">
+          <el-form-item :label="t('login.password')" prop="password">
+            <el-input v-model="form.password" size="large" type="password" show-password :placeholder="t('login.passwordRequired')">
               <template #prefix><el-icon><Lock /></el-icon></template>
             </el-input>
           </el-form-item>
           <el-button type="primary" size="large" class="submit-btn" :loading="loading" @click="handleSubmit">
-            {{ loading ? '登录中...' : '登 录' }}
+            {{ loading ? t('login.signingIn') : t('login.signIn') }}
           </el-button>
         </el-form>
 
         <div class="login-tip">
           <el-icon><InfoFilled /></el-icon>
-          <span>账号由后端 simple-user 服务提供，默认内置超级管理员账号为 admin</span>
+          <span>{{ t('login.tip') }}</span>
         </div>
       </div>
-      <p class="copyright">© 2026 Admin Pro · Simple Cloud 后台管理系统</p>
+      <p class="copyright">{{ t('login.copyright') }}</p>
     </div>
   </div>
 </template>
 
 <style scoped>
 .login-page {
+  position: relative;
   display: flex;
   min-height: 100%;
   background: var(--app-surface);
+}
+
+.locale-switcher {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+  z-index: 10;
+}
+
+.locale-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #374151;
+  font-size: 13px;
+  cursor: pointer;
+  outline: none;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.locale-trigger:hover {
+  background: #fff;
+  border-color: var(--el-color-primary);
 }
 
 .login-brand {
@@ -297,6 +355,11 @@ async function handleSubmit() {
 }
 
 @media (max-width: 960px) {
+  .locale-switcher {
+    top: 16px;
+    right: 16px;
+  }
+
   .login-brand {
     display: none;
   }

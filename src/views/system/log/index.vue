@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   logApi,
@@ -16,15 +17,28 @@ import { formatDateTime } from '@/utils/format'
 type LogMode = 'search' | 'list'
 type LogRow = OperationLogItem | OperationLogSearchResultVO
 
-const HIGHLIGHT_LABELS: Record<string, string> = {
-  operator: '操作人',
-  module: '所属模块',
-  action: '操作动作',
-  uri: '请求 URI',
-  params: '请求参数（脱敏）',
-  error: '失败原因',
+const HIGHLIGHT_LABEL_KEYS: Record<string, string> = {
+  operator: 'log.operator',
+  module: 'log.module',
+  action: 'log.action',
+  uri: 'log.uri',
+  params: 'log.params',
+  error: 'log.error',
 }
 
+const MODULE_KEYS: Record<string, string> = {
+  认证登录: 'log.moduleAuth',
+  用户管理: 'log.moduleUser',
+  角色管理: 'log.moduleRole',
+  部门管理: 'log.moduleDept',
+  菜单管理: 'log.moduleMenu',
+  字典管理: 'log.moduleDict',
+  系统管理: 'log.moduleSystem',
+  安全设置: 'log.moduleSecurity',
+  操作审计日志: 'log.moduleAudit',
+}
+
+const { t } = useI18n()
 const userStore = useUserStore()
 const loading = ref(false)
 const exporting = ref(false)
@@ -57,7 +71,12 @@ const query = reactive({
   size: 10,
 })
 
-const modules = ['认证登录', '用户管理', '角色管理', '部门管理', '菜单管理', '字典管理', '系统管理', '安全设置', '操作审计日志']
+const modules = Object.keys(MODULE_KEYS)
+
+function moduleLabel(value: string): string {
+  const key = MODULE_KEYS[value]
+  return key ? t(key) : value
+}
 
 function methodTagType(method: string) {
   switch (method) {
@@ -123,7 +142,7 @@ async function loadList() {
     list.value = res.records ?? []
     total.value = res.total ?? 0
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : '加载日志列表失败'
+    loadError.value = error instanceof Error ? error.message : t('log.loadFailed')
     esUnavailable.value = isSearchMode.value
   } finally {
     loading.value = false
@@ -146,14 +165,14 @@ async function handleSync() {
   let daysInput: string
   try {
     const result = await ElMessageBox.prompt(
-      '从 MySQL 批量同步近 N 天历史操作日志到 Elasticsearch；输入 0 表示同步全部历史日志。',
-      '同步历史日志',
+      t('log.syncPrompt'),
+      t('log.syncTitle'),
       {
-        confirmButtonText: '开始同步',
-        cancelButtonText: '取消',
+        confirmButtonText: t('log.syncConfirm'),
+        cancelButtonText: t('common.cancel'),
         inputValue: '90',
         inputPattern: /^\d+$/,
-        inputErrorMessage: '请输入非负整数天数',
+        inputErrorMessage: t('log.syncInputError'),
       },
     )
     daysInput = result.value
@@ -163,10 +182,10 @@ async function handleSync() {
   syncing.value = true
   try {
     const count = await logApi.sync(Number(daysInput))
-    ElMessage.success(`同步完成，共写入 ${count} 条日志`)
+    ElMessage.success(t('log.syncSuccess', { count }))
     if (isSearchMode.value) void loadList()
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : '同步历史日志失败')
+    ElMessage.error(error instanceof Error ? error.message : t('log.syncFailed'))
   } finally {
     syncing.value = false
   }
@@ -217,8 +236,8 @@ const matchedFields = computed(() => {
   const highlights = (currentLog.value as OperationLogSearchResultVO | null)?.highlights
   if (!highlights) return []
   return Object.entries(highlights)
-    .filter(([field]) => field in HIGHLIGHT_LABELS)
-    .map(([field, fragments]) => ({ field, label: HIGHLIGHT_LABELS[field], fragments }))
+    .filter(([field]) => field in HIGHLIGHT_LABEL_KEYS)
+    .map(([field, fragments]) => ({ field, label: t(HIGHLIGHT_LABEL_KEYS[field] ?? field), fragments }))
 })
 
 function openDetail(row: LogRow) {
@@ -233,8 +252,8 @@ onMounted(loadList)
   <div>
     <div class="page-header">
       <div>
-        <h1 class="page-title">操作日志</h1>
-        <p class="page-desc">基于 Elasticsearch 全文检索 Simple Cloud 操作审计日志，支持关键词高亮、结构化筛选、相关度排序与历史同步</p>
+        <h1 class="page-title">{{ t('log.title') }}</h1>
+        <p class="page-desc">{{ t('log.desc') }}</p>
       </div>
       <div class="header-actions">
         <el-button
@@ -243,10 +262,10 @@ onMounted(loadList)
           :loading="syncing"
           @click="handleSync"
         >
-          同步历史日志
+          {{ t('log.syncHistory') }}
         </el-button>
         <el-button v-if="!isSearchMode && canExport" :icon="'Download'" :loading="exporting" @click="handleExport">
-          导出日志
+          {{ t('log.export') }}
         </el-button>
       </div>
     </div>
@@ -254,18 +273,18 @@ onMounted(loadList)
     <div class="page-card list-card">
       <div class="mode-bar">
         <el-radio-group v-model="mode" @change="handleModeChange">
-          <el-radio-button value="search">全文检索（ES）</el-radio-button>
-          <el-radio-button value="list">数据库列表</el-radio-button>
+          <el-radio-button value="search">{{ t('log.modeSearch') }}</el-radio-button>
+          <el-radio-button value="list">{{ t('log.modeList') }}</el-radio-button>
         </el-radio-group>
-        <span v-if="isSearchMode" class="mode-tip">关键词匹配操作人、模块、动作、URI、脱敏参数、错误原因、IP 与 HTTP 方法</span>
-        <span v-else class="mode-tip">直接查询 MySQL 审计日志主存储，支持按字段精确/模糊筛选与导出</span>
+        <span v-if="isSearchMode" class="mode-tip">{{ t('log.modeSearchTip') }}</span>
+        <span v-else class="mode-tip">{{ t('log.modeListTip') }}</span>
       </div>
 
       <div class="toolbar">
         <template v-if="isSearchMode">
           <el-input
             v-model="query.keyword"
-            placeholder="全文检索关键词，如：删除用户"
+            :placeholder="t('log.searchPlaceholder')"
             clearable
             style="width: 300px"
             @keyup.enter="handleSearch"
@@ -276,41 +295,41 @@ onMounted(loadList)
         </template>
         <template v-else>
           <el-select v-model="query.field" style="width: 110px">
-            <el-option label="操作人" value="operator" />
-            <el-option label="请求URI" value="uri" />
-            <el-option label="客户端IP" value="ip" />
+            <el-option :label="t('log.fieldOperator')" value="operator" />
+            <el-option :label="t('log.fieldUri')" value="uri" />
+            <el-option :label="t('log.fieldIp')" value="ip" />
           </el-select>
-          <el-input v-model="query.keyword" placeholder="请输入搜索关键字" clearable style="width: 190px" @keyup.enter="handleSearch">
+          <el-input v-model="query.keyword" :placeholder="t('common.searchKeyword')" clearable style="width: 190px" @keyup.enter="handleSearch">
             <template #prefix><el-icon><Search /></el-icon></template>
           </el-input>
         </template>
-        <el-select v-model="query.module" placeholder="全部模块" clearable style="width: 140px">
-          <el-option v-for="m in modules" :key="m" :label="m" :value="m" />
+        <el-select v-model="query.module" :placeholder="t('log.allModules')" clearable style="width: 140px">
+          <el-option v-for="m in modules" :key="m" :label="moduleLabel(m)" :value="m" />
         </el-select>
-        <el-select v-model="query.success" placeholder="全部结果" clearable style="width: 120px">
-          <el-option label="成功" value="true" />
-          <el-option label="失败" value="false" />
+        <el-select v-model="query.success" :placeholder="t('log.allResults')" clearable style="width: 120px">
+          <el-option :label="t('common.success')" value="true" />
+          <el-option :label="t('common.failure')" value="false" />
         </el-select>
         <el-date-picker
           v-model="query.dateRange"
           type="daterange"
           value-format="YYYY-MM-DD"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
+          :range-separator="t('log.rangeSeparator')"
+          :start-placeholder="t('log.dateFrom')"
+          :end-placeholder="t('log.dateTo')"
           style="width: 240px"
         />
         <el-select
           v-if="isSearchMode"
           v-model="query.sortBy"
           style="width: 130px"
-          :title="hasKeyword ? '' : '相关度排序仅在输入关键词时生效'"
+          :title="hasKeyword ? '' : t('log.scoreTip')"
         >
-          <el-option label="按时间排序" value="time" />
-          <el-option label="按相关度排序" value="score" :disabled="!hasKeyword" />
+          <el-option :label="t('log.sortByTime')" value="time" />
+          <el-option :label="t('log.sortByScore')" value="score" :disabled="!hasKeyword" />
         </el-select>
-        <el-button type="primary" :icon="'Search'" @click="handleSearch">查询</el-button>
-        <el-button :icon="'Refresh'" @click="handleReset">重置</el-button>
+        <el-button type="primary" :icon="'Search'" @click="handleSearch">{{ t('common.search') }}</el-button>
+        <el-button :icon="'Refresh'" @click="handleReset">{{ t('common.reset') }}</el-button>
         <el-button
           v-if="isSearchMode"
           link
@@ -318,80 +337,80 @@ onMounted(loadList)
           :icon="showAdvanced ? 'ArrowUp' : 'ArrowDown'"
           @click="showAdvanced = !showAdvanced"
         >
-          {{ showAdvanced ? '收起条件' : '更多条件' }}
+          {{ showAdvanced ? t('log.lessFilters') : t('log.moreFilters') }}
         </el-button>
       </div>
 
       <div v-if="isSearchMode && showAdvanced" class="advanced-filters">
-        <el-input v-model="query.operator" placeholder="操作人（模糊）" clearable @keyup.enter="handleSearch" />
-        <el-input v-model="query.action" placeholder="操作动作（精确）" clearable @keyup.enter="handleSearch" />
-        <el-input v-model="query.uri" placeholder="请求 URI（模糊）" clearable @keyup.enter="handleSearch" />
-        <el-input v-model="query.ip" placeholder="客户端 IP（精确）" clearable @keyup.enter="handleSearch" />
+        <el-input v-model="query.operator" :placeholder="t('log.advancedOperator')" clearable @keyup.enter="handleSearch" />
+        <el-input v-model="query.action" :placeholder="t('log.advancedAction')" clearable @keyup.enter="handleSearch" />
+        <el-input v-model="query.uri" :placeholder="t('log.advancedUri')" clearable @keyup.enter="handleSearch" />
+        <el-input v-model="query.ip" :placeholder="t('log.advancedIp')" clearable @keyup.enter="handleSearch" />
       </div>
 
       <el-alert v-if="loadError" :title="loadError" type="error" show-icon class="load-error">
         <template #default>
           <span>{{ loadError }}</span>
-          <el-button link type="danger" @click="loadList">点击重试</el-button>
-          <el-button v-if="esUnavailable" link type="primary" @click="switchToList">切换到数据库列表</el-button>
+          <el-button link type="danger" @click="loadList">{{ t('common.retry') }}</el-button>
+          <el-button v-if="esUnavailable" link type="primary" @click="switchToList">{{ t('log.switchToList') }}</el-button>
         </template>
       </el-alert>
 
       <div class="table-wrap">
-        <el-table v-loading="loading" :data="list" stripe row-key="id" empty-text="暂无符合条件的日志数据">
-          <el-table-column prop="id" label="ID" width="80" align="center" />
-          <el-table-column label="操作人" width="110" show-overflow-tooltip>
+        <el-table v-loading="loading" :data="list" stripe row-key="id" :empty-text="t('log.emptyText')">
+          <el-table-column prop="id" :label="t('common.id')" width="80" align="center" />
+          <el-table-column :label="t('log.operator')" width="110" show-overflow-tooltip>
             <template #default="{ row }">
               <HighlightText :text="row.operator" :fragment="firstHighlight(row, 'operator')" />
             </template>
           </el-table-column>
-          <el-table-column label="模块" width="120" show-overflow-tooltip>
+          <el-table-column :label="t('log.module')" width="120" show-overflow-tooltip>
             <template #default="{ row }">
               <HighlightText :text="row.module" :fragment="firstHighlight(row, 'module')" />
             </template>
           </el-table-column>
-          <el-table-column label="操作动作" width="120" show-overflow-tooltip>
+          <el-table-column :label="t('log.action')" width="120" show-overflow-tooltip>
             <template #default="{ row }">
               <HighlightText :text="row.action" :fragment="firstHighlight(row, 'action')" />
             </template>
           </el-table-column>
-          <el-table-column label="方法" width="80" align="center">
+          <el-table-column :label="t('log.method')" width="80" align="center">
             <template #default="{ row }">
               <el-tag :type="methodTagType(row.method)" size="small" effect="plain">{{ row.method }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="请求 URI" min-width="200" show-overflow-tooltip>
+          <el-table-column :label="t('log.uri')" min-width="200" show-overflow-tooltip>
             <template #default="{ row }">
               <HighlightText :text="row.uri" :fragment="firstHighlight(row, 'uri')" />
             </template>
           </el-table-column>
-          <el-table-column prop="ip" label="IP 地址" width="125" />
-          <el-table-column label="结果" width="90" align="center">
+          <el-table-column prop="ip" :label="t('log.ip')" width="125" />
+          <el-table-column :label="t('log.result')" width="90" align="center">
             <template #default="{ row }">
               <el-tag :type="row.success ? 'success' : 'danger'" size="small">
-                {{ row.success ? '成功' : '失败' }}
+                {{ row.success ? t('common.success') : t('common.failure') }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="耗时" width="90" align="center">
+          <el-table-column :label="t('log.cost')" width="90" align="center">
             <template #default="{ row }">{{ row.costMs ?? 0 }} ms</template>
           </el-table-column>
-          <el-table-column label="失败原因" min-width="150" show-overflow-tooltip>
+          <el-table-column :label="t('log.error')" min-width="150" show-overflow-tooltip>
             <template #default="{ row }">
               <HighlightText :text="row.error" :fragment="firstHighlight(row, 'error')" />
             </template>
           </el-table-column>
-          <el-table-column label="操作时间" min-width="160">
+          <el-table-column :label="t('log.createTime')" min-width="160">
             <template #default="{ row }">{{ formatDateTime(row.createTime) }}</template>
           </el-table-column>
-          <el-table-column v-if="isSearchMode && hasKeyword" label="相关度" width="90" align="center">
+          <el-table-column v-if="isSearchMode && hasKeyword" :label="t('log.score')" width="90" align="center">
             <template #default="{ row }">
-              {{ row.score == null ? '—' : Number(row.score).toFixed(2) }}
+              {{ row.score == null ? t('common.none') : Number(row.score).toFixed(2) }}
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="90" fixed="right" align="center">
+          <el-table-column :label="t('common.action')" width="90" fixed="right" align="center">
             <template #default="{ row }">
-              <el-button link type="primary" :icon="'View'" @click="openDetail(row)">详情</el-button>
+              <el-button link type="primary" :icon="'View'" @click="openDetail(row)">{{ t('log.detail') }}</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -406,49 +425,49 @@ onMounted(loadList)
       />
     </div>
 
-    <el-drawer v-model="detailVisible" title="日志详情" size="460px">
+    <el-drawer v-model="detailVisible" :title="t('log.detailTitle')" size="460px">
       <div v-if="matchedFields.length" class="highlight-summary">
-        <div class="highlight-summary-title">命中高亮片段</div>
+        <div class="highlight-summary-title">{{ t('log.highlightSummary') }}</div>
         <div v-for="item in matchedFields" :key="item.field" class="highlight-summary-item">
           <span class="highlight-summary-label">{{ item.label }}</span>
           <HighlightText :fragments="item.fragments" />
         </div>
       </div>
       <el-descriptions v-if="currentLog" :column="1" border>
-        <el-descriptions-item label="日志 ID">{{ currentLog.id }}</el-descriptions-item>
-        <el-descriptions-item label="操作人 ID">{{ currentLog.operatorId }}</el-descriptions-item>
-        <el-descriptions-item label="操作人">
+        <el-descriptions-item :label="t('log.logId')">{{ currentLog.id }}</el-descriptions-item>
+        <el-descriptions-item :label="t('log.operatorId')">{{ currentLog.operatorId }}</el-descriptions-item>
+        <el-descriptions-item :label="t('log.operator')">
           <HighlightText :text="currentLog.operator" :fragment="firstHighlight(currentLog, 'operator')" />
         </el-descriptions-item>
-        <el-descriptions-item label="所属模块">
+        <el-descriptions-item :label="t('log.module')">
           <HighlightText :text="currentLog.module" :fragment="firstHighlight(currentLog, 'module')" />
         </el-descriptions-item>
-        <el-descriptions-item label="操作动作">
+        <el-descriptions-item :label="t('log.action')">
           <HighlightText :text="currentLog.action" :fragment="firstHighlight(currentLog, 'action')" />
         </el-descriptions-item>
-        <el-descriptions-item label="请求方法">
+        <el-descriptions-item :label="t('log.requestMethod')">
           <el-tag :type="methodTagType(currentLog.method)" size="small">{{ currentLog.method }}</el-tag>
         </el-descriptions-item>
-        <el-descriptions-item label="请求 URI">
+        <el-descriptions-item :label="t('log.uri')">
           <HighlightText :text="currentLog.uri" :fragment="firstHighlight(currentLog, 'uri')" />
         </el-descriptions-item>
-        <el-descriptions-item label="来源 IP">{{ currentLog.ip }}</el-descriptions-item>
-        <el-descriptions-item label="执行结果">{{ currentLog.success ? '成功' : '失败' }}</el-descriptions-item>
-        <el-descriptions-item label="耗时">{{ currentLog.costMs ?? 0 }} ms</el-descriptions-item>
-        <el-descriptions-item label="请求参数（脱敏）">
+        <el-descriptions-item :label="t('log.sourceIp')">{{ currentLog.ip }}</el-descriptions-item>
+        <el-descriptions-item :label="t('log.executionResult')">{{ currentLog.success ? t('common.success') : t('common.failure') }}</el-descriptions-item>
+        <el-descriptions-item :label="t('log.cost')">{{ currentLog.costMs ?? 0 }} ms</el-descriptions-item>
+        <el-descriptions-item :label="t('log.params')">
           <HighlightText
             :text="currentLog.params"
             :fragments="highlightFragments(currentLog, 'params')"
           />
         </el-descriptions-item>
-        <el-descriptions-item label="失败原因">
+        <el-descriptions-item :label="t('log.error')">
           <HighlightText
             :text="currentLog.error"
             :fragments="highlightFragments(currentLog, 'error')"
           />
         </el-descriptions-item>
-        <el-descriptions-item label="操作时间">{{ formatDateTime(currentLog.createTime) }}</el-descriptions-item>
-        <el-descriptions-item v-if="isSearchMode && (currentLog as OperationLogSearchResultVO).score != null" label="相关度">
+        <el-descriptions-item :label="t('log.createTime')">{{ formatDateTime(currentLog.createTime) }}</el-descriptions-item>
+        <el-descriptions-item v-if="isSearchMode && (currentLog as OperationLogSearchResultVO).score != null" :label="t('log.score')">
           {{ Number((currentLog as OperationLogSearchResultVO).score).toFixed(4) }}
         </el-descriptions-item>
       </el-descriptions>

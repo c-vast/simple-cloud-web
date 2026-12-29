@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import {
   deptApi,
   dictApi,
@@ -15,6 +16,7 @@ import {
 import { useUserStore } from '@/stores/user'
 import { formatDateTime, relativeTime } from '@/utils/format'
 
+const { t } = useI18n()
 const router = useRouter()
 const userStore = useUserStore()
 const loading = ref(false)
@@ -22,12 +24,12 @@ const stats = ref({ users: 0, roles: 0, depts: 0, permissions: 0, dicts: 0, logs
 const recentLogs = ref<OperationLogItem[]>([])
 
 const shortcuts = [
-  { title: '用户管理', desc: '维护系统账号与启用状态', path: '/system/user', icon: 'User', permission: 'system:user:list' },
-  { title: '角色管理', desc: '配置角色与菜单按钮权限', path: '/system/role', icon: 'UserFilled', permission: 'system:role:list' },
-  { title: '部门管理', desc: '维护组织架构与负责人信息', path: '/system/dept', icon: 'OfficeBuilding', permission: 'system:dept:list' },
-  { title: '权限管理', desc: '查看目录、菜单与按钮权限', path: '/system/permission', icon: 'Key', permission: 'system:permission:list' },
-  { title: '字典管理', desc: '维护编码映射与字典缓存', path: '/system/dict', icon: 'Collection', permission: 'system:dict:list' },
-  { title: '操作日志', desc: '追踪登录与业务操作记录', path: '/system/log', icon: 'Tickets', permission: 'system:operationLog:list' },
+  { title: 'route.user', desc: 'dashboard.shortcutUser', path: '/system/user', icon: 'User', permission: 'system:user:list' },
+  { title: 'route.role', desc: 'dashboard.shortcutRole', path: '/system/role', icon: 'UserFilled', permission: 'system:role:list' },
+  { title: 'route.dept', desc: 'dashboard.shortcutDept', path: '/system/dept', icon: 'OfficeBuilding', permission: 'system:dept:list' },
+  { title: 'route.permission', desc: 'dashboard.shortcutPermission', path: '/system/permission', icon: 'Key', permission: 'system:permission:list' },
+  { title: 'route.dict', desc: 'dashboard.shortcutDict', path: '/system/dict', icon: 'Collection', permission: 'system:dict:list' },
+  { title: 'route.log', desc: 'dashboard.shortcutLog', path: '/system/log', icon: 'Tickets', permission: 'system:operationLog:list' },
 ]
 
 function countNodes(nodes: SysMenuDTO[]): number {
@@ -78,52 +80,52 @@ onMounted(loadDashboard)
   <div v-loading="loading">
     <div class="page-header">
       <div>
-        <h1 class="page-title">你好，{{ userStore.nickname }}</h1>
-        <p class="page-desc">欢迎使用 Admin Pro 后台管理系统，当前角色编码：{{ userStore.roles.join('、') || '—' }}</p>
+        <h1 class="page-title">{{ t('dashboard.greeting', { name: userStore.nickname }) }}</h1>
+        <p class="page-desc">{{ t('dashboard.desc', { roles: userStore.roles.join('、') || t('common.none') }) }}</p>
       </div>
-      <el-button :icon="'Refresh'" @click="loadDashboard">刷新数据</el-button>
+      <el-button :icon="'Refresh'" @click="loadDashboard">{{ t('dashboard.refreshData') }}</el-button>
     </div>
 
     <div class="stat-grid">
       <div class="page-card stat-card stat-blue">
         <div class="stat-icon"><el-icon><User /></el-icon></div>
         <div class="stat-body">
-          <span>系统用户</span>
+          <span>{{ t('dashboard.statUsers') }}</span>
           <strong>{{ stats.users }}</strong>
         </div>
       </div>
       <div class="page-card stat-card stat-purple">
         <div class="stat-icon"><el-icon><UserFilled /></el-icon></div>
         <div class="stat-body">
-          <span>角色数量</span>
+          <span>{{ t('dashboard.statRoles') }}</span>
           <strong>{{ stats.roles }}</strong>
         </div>
       </div>
       <div class="page-card stat-card stat-green">
         <div class="stat-icon"><el-icon><OfficeBuilding /></el-icon></div>
         <div class="stat-body">
-          <span>部门数量</span>
+          <span>{{ t('dashboard.statDepts') }}</span>
           <strong>{{ stats.depts }}</strong>
         </div>
       </div>
       <div class="page-card stat-card stat-cyan">
         <div class="stat-icon"><el-icon><Key /></el-icon></div>
         <div class="stat-body">
-          <span>权限节点</span>
+          <span>{{ t('dashboard.statPermissions') }}</span>
           <strong>{{ stats.permissions }}</strong>
         </div>
       </div>
       <div class="page-card stat-card stat-teal">
         <div class="stat-icon"><el-icon><Collection /></el-icon></div>
         <div class="stat-body">
-          <span>字典项</span>
+          <span>{{ t('dashboard.statDicts') }}</span>
           <strong>{{ stats.dicts }}</strong>
         </div>
       </div>
       <div class="page-card stat-card stat-orange">
         <div class="stat-icon"><el-icon><Tickets /></el-icon></div>
         <div class="stat-body">
-          <span>操作日志</span>
+          <span>{{ t('dashboard.statLogs') }}</span>
           <strong>{{ stats.logs }}</strong>
         </div>
       </div>
@@ -132,8 +134,8 @@ onMounted(loadDashboard)
     <div class="content-grid">
       <div class="page-card section-card">
         <div class="section-header">
-          <h2>快捷入口</h2>
-          <span>常用功能导航</span>
+          <h2>{{ t('dashboard.shortcuts') }}</h2>
+          <span>{{ t('dashboard.shortcutsDesc') }}</span>
         </div>
         <div class="shortcut-grid">
           <button
@@ -144,8 +146,8 @@ onMounted(loadDashboard)
           >
             <div class="shortcut-icon"><el-icon><component :is="item.icon" /></el-icon></div>
             <div class="shortcut-text">
-              <strong>{{ item.title }}</strong>
-              <span>{{ item.desc }}</span>
+              <strong>{{ t(item.title) }}</strong>
+              <span>{{ t(item.desc) }}</span>
             </div>
             <el-icon class="shortcut-arrow"><ArrowRight /></el-icon>
           </button>
@@ -154,29 +156,29 @@ onMounted(loadDashboard)
 
       <div v-if="userStore.hasPermission('system:operationLog:list')" class="page-card section-card">
         <div class="section-header">
-          <h2>最近操作</h2>
-          <el-button link type="primary" @click="router.push('/system/log')">查看全部</el-button>
+          <h2>{{ t('dashboard.recentOperations') }}</h2>
+          <el-button link type="primary" @click="router.push('/system/log')">{{ t('dashboard.viewAll') }}</el-button>
         </div>
         <el-table :data="recentLogs" size="small" stripe>
-          <el-table-column prop="operator" label="操作人" width="100" />
-          <el-table-column prop="action" label="操作" min-width="110" show-overflow-tooltip />
-          <el-table-column prop="module" label="模块" min-width="110" show-overflow-tooltip />
-          <el-table-column prop="success" label="结果" width="76" align="center">
+          <el-table-column prop="operator" :label="t('dashboard.operator')" width="100" />
+          <el-table-column prop="action" :label="t('dashboard.operation')" min-width="110" show-overflow-tooltip />
+          <el-table-column prop="module" :label="t('dashboard.module')" min-width="110" show-overflow-tooltip />
+          <el-table-column prop="success" :label="t('dashboard.result')" width="76" align="center">
             <template #default="{ row }">
               <el-tag :type="row.success ? 'success' : 'danger'" size="small">
-                {{ row.success ? '成功' : '失败' }}
+                {{ row.success ? t('common.success') : t('common.failure') }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="时间" min-width="130">
+          <el-table-column :label="t('dashboard.time')" min-width="130">
             <template #default="{ row }">{{ relativeTime(row.createTime) }}</template>
           </el-table-column>
         </el-table>
-        <div v-if="!recentLogs.length && !loading" class="empty-hint">暂无操作记录</div>
+        <div v-if="!recentLogs.length && !loading" class="empty-hint">{{ t('dashboard.emptyLogs') }}</div>
       </div>
     </div>
 
-    <p class="dashboard-footnote">数据刷新时间：{{ formatDateTime(new Date()) }}</p>
+    <p class="dashboard-footnote">{{ t('dashboard.refreshedAt', { time: formatDateTime(new Date()) }) }}</p>
   </div>
 </template>
 

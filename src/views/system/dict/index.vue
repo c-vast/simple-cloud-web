@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { dictApi, type DictGroupResult, type LongId, type SysDictDTO, type SysDictVO } from '@/api'
 import Pagination from '@/components/Pagination.vue'
 import { useUserStore } from '@/stores/user'
 
+const { t } = useI18n()
 const userStore = useUserStore()
 const loading = ref(false)
 const loadError = ref('')
@@ -27,7 +29,7 @@ const canTranslate = computed(() => userStore.hasPermission('system:dict:transla
 
 const typeOptions = computed(() => Object.keys(groups.value))
 const typeCards = computed(() => [
-  { type: '', label: '全部类型', count: allItems.value.length },
+  { type: '', label: t('dict.allTypes'), count: allItems.value.length },
   ...typeOptions.value.map((type) => ({
     type,
     label: type,
@@ -61,7 +63,7 @@ async function loadAll() {
     groups.value = grouped ?? {}
     if (selectedType.value && !groups.value[selectedType.value]) selectedType.value = ''
   } catch (error) {
-    loadError.value = error instanceof Error ? error.message : '加载字典数据失败'
+    loadError.value = error instanceof Error ? error.message : t('dict.loadFailed')
   } finally {
     loading.value = false
   }
@@ -84,8 +86,11 @@ function handleReset() {
 
 // ---- 新增 / 编辑字典 ----
 const dialogVisible = ref(false)
-const dialogTitle = ref('新增字典')
 const editingId = ref<LongId | null>(null)
+const editingName = ref('')
+const dialogTitle = computed(() =>
+  editingId.value === null ? t('dict.createTitle') : t('dict.editTitle', { name: editingName.value }),
+)
 const formRef = ref<FormInstance>()
 const form = reactive({
   dictType: '',
@@ -97,11 +102,11 @@ const form = reactive({
   remark: '',
 })
 
-const rules: FormRules = {
-  dictType: [{ required: true, message: '请输入或选择字典类型', trigger: 'blur' }],
-  dictCode: [{ required: true, message: '请输入字典编码', trigger: 'blur' }],
-  dictName: [{ required: true, message: '请输入字典名称', trigger: 'blur' }],
-}
+const rules = computed<FormRules>(() => ({
+  dictType: [{ required: true, message: t('dict.dictTypeRequired'), trigger: 'blur' }],
+  dictCode: [{ required: true, message: t('dict.dictCodeRequired'), trigger: 'blur' }],
+  dictName: [{ required: true, message: t('dict.dictNameRequired'), trigger: 'blur' }],
+}))
 
 function resetForm() {
   Object.assign(form, {
@@ -118,14 +123,14 @@ function resetForm() {
 
 function openCreate() {
   editingId.value = null
-  dialogTitle.value = '新增字典'
+  editingName.value = ''
   resetForm()
   dialogVisible.value = true
 }
 
 function openEdit(row: SysDictDTO) {
   editingId.value = row.id
-  dialogTitle.value = `编辑字典 · ${row.dictName}`
+  editingName.value = row.dictName
   Object.assign(form, {
     dictType: row.dictType,
     dictCode: row.dictCode,
@@ -156,7 +161,7 @@ async function handleSubmit() {
   try {
     if (editingId.value === null) await dictApi.save(payload)
     else await dictApi.update(payload)
-    ElMessage.success(editingId.value === null ? '新增字典成功' : '更新字典成功')
+    ElMessage.success(editingId.value === null ? t('dict.createSuccess') : t('dict.updateSuccess'))
     dialogVisible.value = false
     await loadAll()
   } catch {
@@ -167,16 +172,16 @@ async function handleSubmit() {
 async function handleDelete(row: SysDictDTO) {
   try {
     await ElMessageBox.confirm(
-      `确定要删除字典「${row.dictType} / ${row.dictCode} · ${row.dictName}」吗？`,
-      '删除字典',
-      { type: 'warning', confirmButtonText: '确定删除', cancelButtonText: '取消' },
+      t('dict.deleteConfirm', { type: row.dictType, code: row.dictCode, name: row.dictName }),
+      t('dict.deleteTitle'),
+      { type: 'warning', confirmButtonText: t('common.deleteConfirm'), cancelButtonText: t('common.cancel') },
     )
   } catch {
     return
   }
   try {
     await dictApi.remove(row.id)
-    ElMessage.success('删除成功')
+    ElMessage.success(t('common.deleteSuccess'))
     if (list.value.length === 1 && query.page > 1) query.page--
     await loadAll()
   } catch {
@@ -219,7 +224,7 @@ function openBatchCreate() {
 async function handleBatchSubmit() {
   const validRows = batchRows.value.filter((row) => row.dictType && row.dictCode && row.dictName)
   if (validRows.length !== batchRows.value.length) {
-    ElMessage.warning('请完整填写每行的字典类型、字典编码与字典名称')
+    ElMessage.warning(t('dict.batchRowIncomplete'))
     return
   }
   batchSubmitting.value = true
@@ -234,7 +239,7 @@ async function handleBatchSubmit() {
       remark: row.remark || undefined,
     }))
     await dictApi.batchSave(payload)
-    ElMessage.success(`成功批量新增 ${payload.length} 条字典`)
+    ElMessage.success(t('dict.batchSuccess', { count: payload.length }))
     batchVisible.value = false
     await loadAll()
   } catch {
@@ -259,7 +264,7 @@ function openTranslate() {
 
 async function handleTranslate() {
   if (!translateForm.dictType || !translateForm.code) {
-    ElMessage.warning('请输入字典类型与字典编码')
+    ElMessage.warning(t('dict.translateRequired'))
     return
   }
   translateSubmitting.value = true
@@ -278,10 +283,10 @@ async function handleRefreshCache(all = false) {
   try {
     if (all || !targetType) {
       await dictApi.refreshAllCache()
-      ElMessage.success('已刷新全部字典缓存')
+      ElMessage.success(t('dict.refreshAllSuccess'))
     } else {
       await dictApi.refreshCache(targetType)
-      ElMessage.success(`已刷新「${targetType}」字典缓存`)
+      ElMessage.success(t('dict.refreshTypeSuccess', { type: targetType }))
     }
   } catch {
     // 请求拦截器已统一提示错误
@@ -295,18 +300,18 @@ onMounted(loadAll)
   <div>
     <div class="page-header">
       <div>
-        <h1 class="page-title">字典管理</h1>
-        <p class="page-desc">按字典类型维护编码与名称映射，支持批量新增、翻译测试与 Redis 字典缓存刷新</p>
+        <h1 class="page-title">{{ t('dict.title') }}</h1>
+        <p class="page-desc">{{ t('dict.desc') }}</p>
       </div>
       <div class="header-actions">
-        <el-button v-if="canTranslate" :icon="'View'" @click="openTranslate">翻译测试</el-button>
-        <el-button v-if="canCreate" type="primary" :icon="'Plus'" @click="openCreate">新增字典</el-button>
+        <el-button v-if="canTranslate" :icon="'View'" @click="openTranslate">{{ t('dict.translateTest') }}</el-button>
+        <el-button v-if="canCreate" type="primary" :icon="'Plus'" @click="openCreate">{{ t('dict.create') }}</el-button>
       </div>
     </div>
 
     <div class="dict-layout">
       <div class="page-card type-panel">
-        <div class="type-panel-title">字典类型</div>
+        <div class="type-panel-title">{{ t('dict.typePanel') }}</div>
         <button
           v-for="item in typeCards"
           :key="item.type || '__all__'"
@@ -324,69 +329,69 @@ onMounted(loadAll)
         <div class="toolbar">
           <el-input
             v-model="query.keyword"
-            placeholder="搜索字典类型 / 编码 / 名称"
+            :placeholder="t('dict.searchPlaceholder')"
             clearable
             style="width: 240px"
             @keyup.enter="handleSearch"
           >
             <template #prefix><el-icon><Search /></el-icon></template>
           </el-input>
-          <el-select v-model="query.status" placeholder="全部状态" clearable style="width: 120px" @change="handleSearch">
-            <el-option label="正常" :value="1" />
-            <el-option label="停用" :value="0" />
+          <el-select v-model="query.status" :placeholder="t('common.allStatus')" clearable style="width: 120px" @change="handleSearch">
+            <el-option :label="t('common.enabled')" :value="1" />
+            <el-option :label="t('common.disabled')" :value="0" />
           </el-select>
-          <el-button type="primary" :icon="'Search'" @click="handleSearch">查询</el-button>
-          <el-button :icon="'Refresh'" @click="handleReset">重置</el-button>
-          <el-button v-if="canCreate" :icon="'Plus'" @click="openBatchCreate">批量新增</el-button>
+          <el-button type="primary" :icon="'Search'" @click="handleSearch">{{ t('common.search') }}</el-button>
+          <el-button :icon="'Refresh'" @click="handleReset">{{ t('common.reset') }}</el-button>
+          <el-button v-if="canCreate" :icon="'Plus'" @click="openBatchCreate">{{ t('dict.batchCreate') }}</el-button>
           <el-button v-if="canRefresh" :icon="'RefreshRight'" @click="handleRefreshCache(false)">
-            {{ selectedType ? '刷新当前类型缓存' : '刷新全部缓存' }}
+            {{ selectedType ? t('dict.refreshCurrentCache') : t('dict.refreshAllCache') }}
           </el-button>
           <el-button v-if="canRefresh && selectedType" :icon="'Refresh'" @click="handleRefreshCache(true)">
-            刷新全部缓存
+            {{ t('dict.refreshAllCache') }}
           </el-button>
         </div>
 
         <el-alert v-if="loadError" :title="loadError" type="error" show-icon class="load-error">
           <template #default>
             <span>{{ loadError }}</span>
-            <el-button link type="danger" @click="loadAll">点击重试</el-button>
+            <el-button link type="danger" @click="loadAll">{{ t('common.retry') }}</el-button>
           </template>
         </el-alert>
 
         <div class="table-wrap">
-          <el-table v-loading="loading" :data="list" stripe row-key="id" empty-text="暂无字典数据">
-            <el-table-column prop="id" label="ID" width="80" align="center" />
-            <el-table-column prop="dictType" label="字典类型" min-width="160" show-overflow-tooltip>
+          <el-table v-loading="loading" :data="list" stripe row-key="id" :empty-text="t('dict.emptyText')">
+            <el-table-column prop="id" :label="t('common.id')" width="80" align="center" />
+            <el-table-column prop="dictType" :label="t('dict.dictType')" min-width="160" show-overflow-tooltip>
               <template #default="{ row }"><code>{{ row.dictType }}</code></template>
             </el-table-column>
-            <el-table-column prop="dictCode" label="字典编码" min-width="120">
+            <el-table-column prop="dictCode" :label="t('dict.dictCode')" min-width="120">
               <template #default="{ row }"><code>{{ row.dictCode }}</code></template>
             </el-table-column>
-            <el-table-column prop="dictName" label="字典名称" min-width="130" show-overflow-tooltip />
-            <el-table-column prop="dictValue" label="字典值" min-width="110" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.dictValue || '—' }}</template>
+            <el-table-column prop="dictName" :label="t('dict.dictName')" min-width="130" show-overflow-tooltip />
+            <el-table-column prop="dictValue" :label="t('dict.dictValue')" min-width="110" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.dictValue || t('common.none') }}</template>
             </el-table-column>
-            <el-table-column prop="sortNo" label="排序" width="80" align="center" />
-            <el-table-column label="状态" width="96" align="center">
+            <el-table-column prop="sortNo" :label="t('common.sort')" width="80" align="center" />
+            <el-table-column :label="t('common.status')" width="96" align="center">
               <template #default="{ row }">
                 <span class="status-dot" :class="row.status === 1 ? 'status-enabled' : 'status-disabled'">
-                  {{ row.status === 1 ? '正常' : '停用' }}
+                  {{ row.status === 1 ? t('common.enabled') : t('common.disabled') }}
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="remark" label="备注" min-width="160" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.remark || '—' }}</template>
+            <el-table-column prop="remark" :label="t('common.remark')" min-width="160" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.remark || t('common.none') }}</template>
             </el-table-column>
             <el-table-column
               v-if="canUpdate || canRemove"
-              label="操作"
+              :label="t('common.action')"
               width="140"
               fixed="right"
               align="center"
             >
               <template #default="{ row }">
-                <el-button v-if="canUpdate" link type="primary" :icon="'Edit'" @click="openEdit(row)">编辑</el-button>
-                <el-button v-if="canRemove" link type="danger" :icon="'Delete'" @click="handleDelete(row)">删除</el-button>
+                <el-button v-if="canUpdate" link type="primary" :icon="'Edit'" @click="openEdit(row)">{{ t('common.edit') }}</el-button>
+                <el-button v-if="canRemove" link type="danger" :icon="'Delete'" @click="handleDelete(row)">{{ t('common.delete') }}</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -404,115 +409,115 @@ onMounted(loadAll)
 
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="520px" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="95px">
-        <el-form-item label="字典类型" prop="dictType">
+        <el-form-item :label="t('dict.dictType')" prop="dictType">
           <el-select
             v-model="form.dictType"
             filterable
             allow-create
             default-first-option
-            placeholder="选择已有类型或输入新类型"
+            :placeholder="t('dict.typePlaceholder')"
             style="width: 100%"
           >
             <el-option v-for="type in typeOptions" :key="type" :label="type" :value="type" />
           </el-select>
         </el-form-item>
-        <el-form-item label="字典编码" prop="dictCode">
-          <el-input v-model="form.dictCode" placeholder="如：1" />
+        <el-form-item :label="t('dict.dictCode')" prop="dictCode">
+          <el-input v-model="form.dictCode" :placeholder="t('dict.codePlaceholder')" />
         </el-form-item>
-        <el-form-item label="字典名称" prop="dictName">
-          <el-input v-model="form.dictName" placeholder="如：正常" />
+        <el-form-item :label="t('dict.dictName')" prop="dictName">
+          <el-input v-model="form.dictName" :placeholder="t('dict.namePlaceholder')" />
         </el-form-item>
-        <el-form-item label="字典值" prop="dictValue">
-          <el-input v-model="form.dictValue" placeholder="选填" />
+        <el-form-item :label="t('dict.dictValue')" prop="dictValue">
+          <el-input v-model="form.dictValue" :placeholder="t('common.optional')" />
         </el-form-item>
-        <el-form-item label="排序">
+        <el-form-item :label="t('common.sort')">
           <el-input-number v-model="form.sortNo" :min="0" :max="999" />
         </el-form-item>
-        <el-form-item label="状态">
+        <el-form-item :label="t('common.status')">
           <el-radio-group v-model="form.status">
-            <el-radio :value="1">正常</el-radio>
-            <el-radio :value="0">停用</el-radio>
+            <el-radio :value="1">{{ t('common.enabled') }}</el-radio>
+            <el-radio :value="0">{{ t('common.disabled') }}</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="选填" />
+        <el-form-item :label="t('common.remark')">
+          <el-input v-model="form.remark" type="textarea" :rows="2" :placeholder="t('common.optional')" />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSubmit">确定</el-button>
+        <el-button @click="dialogVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="handleSubmit">{{ t('common.confirm') }}</el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="batchVisible" title="批量新增字典" width="860px" destroy-on-close>
-      <p class="dialog-hint">同一字典类型下编码不可重复；提交后会自动刷新对应类型的字典缓存。</p>
+    <el-dialog v-model="batchVisible" :title="t('dict.batchCreateTitle')" width="860px" destroy-on-close>
+      <p class="dialog-hint">{{ t('dict.batchHint') }}</p>
       <div class="batch-wrap">
         <el-table :data="batchRows" size="small" border>
-          <el-table-column label="字典类型" min-width="150">
+          <el-table-column :label="t('dict.dictType')" min-width="150">
             <template #default="{ row }">
-              <el-input v-model="row.dictType" placeholder="如 sys_user_sex" />
+              <el-input v-model="row.dictType" placeholder="sys_user_sex" />
             </template>
           </el-table-column>
-          <el-table-column label="字典编码" width="120">
-            <template #default="{ row }"><el-input v-model="row.dictCode" placeholder="编码" /></template>
+          <el-table-column :label="t('dict.dictCode')" width="120">
+            <template #default="{ row }"><el-input v-model="row.dictCode" :placeholder="t('dict.dictCode')" /></template>
           </el-table-column>
-          <el-table-column label="字典名称" width="130">
-            <template #default="{ row }"><el-input v-model="row.dictName" placeholder="名称" /></template>
+          <el-table-column :label="t('dict.dictName')" width="130">
+            <template #default="{ row }"><el-input v-model="row.dictName" :placeholder="t('dict.dictName')" /></template>
           </el-table-column>
-          <el-table-column label="字典值" width="110">
-            <template #default="{ row }"><el-input v-model="row.dictValue" placeholder="选填" /></template>
+          <el-table-column :label="t('dict.dictValue')" width="110">
+            <template #default="{ row }"><el-input v-model="row.dictValue" :placeholder="t('common.optional')" /></template>
           </el-table-column>
-          <el-table-column label="排序" width="80">
+          <el-table-column :label="t('common.sort')" width="80">
             <template #default="{ row }"><el-input-number v-model="row.sortNo" :min="0" :max="999" size="small" controls-position="right" /></template>
           </el-table-column>
-          <el-table-column label="状态" width="95" align="center">
+          <el-table-column :label="t('common.status')" width="95" align="center">
             <template #default="{ row }">
               <el-select v-model="row.status" size="small" style="width: 75px">
-                <el-option label="正常" :value="1" />
-                <el-option label="停用" :value="0" />
+                <el-option :label="t('common.enabled')" :value="1" />
+                <el-option :label="t('common.disabled')" :value="0" />
               </el-select>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="70" align="center">
+          <el-table-column :label="t('common.action')" width="70" align="center">
             <template #default="{ $index }">
               <el-button link type="danger" :icon="'Delete'" @click="batchRows.splice($index, 1)" />
             </template>
           </el-table-column>
         </el-table>
-        <el-button class="add-row-btn" :icon="'Plus'" @click="batchRows.push(createDraft())">添加一行</el-button>
+        <el-button class="add-row-btn" :icon="'Plus'" @click="batchRows.push(createDraft())">{{ t('dict.addRow') }}</el-button>
       </div>
       <template #footer>
-        <el-button @click="batchVisible = false">取消</el-button>
-        <el-button type="primary" :loading="batchSubmitting" @click="handleBatchSubmit">批量保存</el-button>
+        <el-button @click="batchVisible = false">{{ t('common.cancel') }}</el-button>
+        <el-button type="primary" :loading="batchSubmitting" @click="handleBatchSubmit">{{ t('dict.batchSave') }}</el-button>
       </template>
     </el-dialog>
 
-    <el-dialog v-model="translateVisible" title="字典翻译测试" width="480px" destroy-on-close>
+    <el-dialog v-model="translateVisible" :title="t('dict.translateTitle')" width="480px" destroy-on-close>
       <el-form label-width="95px">
-        <el-form-item label="字典类型">
+        <el-form-item :label="t('dict.dictType')">
           <el-select
             v-model="translateForm.dictType"
             filterable
             allow-create
             default-first-option
-            placeholder="选择或输入字典类型"
+            :placeholder="t('dict.translateTypePlaceholder')"
             style="width: 100%"
           >
             <el-option v-for="type in typeOptions" :key="type" :label="type" :value="type" />
           </el-select>
         </el-form-item>
-        <el-form-item label="字典编码">
-          <el-input v-model="translateForm.code" placeholder="请输入编码" @keyup.enter="handleTranslate" />
+        <el-form-item :label="t('dict.dictCode')">
+          <el-input v-model="translateForm.code" :placeholder="t('dict.translateCodePlaceholder')" @keyup.enter="handleTranslate" />
         </el-form-item>
       </el-form>
       <div class="translate-result">
-        <span>翻译结果：</span>
-        <code>{{ translateResult || '—' }}</code>
+        <span>{{ t('dict.translateResult') }}</span>
+        <code>{{ translateResult || t('common.none') }}</code>
       </div>
-      <p class="dialog-hint">仅翻译正常状态的字典项；停用或未匹配的编码会原样返回。</p>
+      <p class="dialog-hint">{{ t('dict.translateHint') }}</p>
       <template #footer>
-        <el-button @click="translateVisible = false">关闭</el-button>
-        <el-button type="primary" :loading="translateSubmitting" @click="handleTranslate">翻译</el-button>
+        <el-button @click="translateVisible = false">{{ t('common.close') }}</el-button>
+        <el-button type="primary" :loading="translateSubmitting" @click="handleTranslate">{{ t('dict.translateButton') }}</el-button>
       </template>
     </el-dialog>
   </div>
