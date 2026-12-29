@@ -227,7 +227,7 @@ const enUS: typeof zhCN = {
     initialPassword: 'Enter initial password',
     newPassword: 'New Password',
     newPasswordPlaceholder: 'Enter new password (at least 6 characters)',
-    emailPlaceholder: 'name@example.com',
+    emailPlaceholder: "name{'@'}example.com",
     mobilePlaceholder: 'Enter 11-digit mobile number',
     deptPlaceholder: 'Select department (optional)',
     rolePlaceholder: 'Select roles (multiple, optional)',
@@ -336,7 +336,7 @@ const enUS: typeof zhCN = {
   },
   permission: {
     title: 'Permissions',
-    desc: 'Maintain directories, menus and buttons; permission codes match backend @RequirePermission and t_sys_menu',
+    desc: "Maintain directories, menus and buttons; permission codes match backend {'@'}RequirePermission and t_sys_menu",
     create: 'Add Permission',
     createTitle: 'Add Permission',
     createChildTitle: 'Add Child Menu / Button',

@@ -225,7 +225,7 @@ export default {
     initialPassword: '请输入初始密码',
     newPassword: '新密码',
     newPasswordPlaceholder: '请输入新密码（至少 6 位）',
-    emailPlaceholder: 'name@example.com',
+    emailPlaceholder: "name{'@'}example.com",
     mobilePlaceholder: '请输入 11 位手机号',
     deptPlaceholder: '请选择所属部门（选填）',
     rolePlaceholder: '请选择角色（可多选，选填）',
@@ -334,7 +334,7 @@ export default {
   },
   permission: {
     title: '权限管理',
-    desc: '维护目录、菜单与按钮权限，权限标识与后端 @RequirePermission 及 t_sys_menu 对应',
+    desc: "维护目录、菜单与按钮权限，权限标识与后端 {'@'}RequirePermission 及 t_sys_menu 对应",
     create: '新增权限',
     createTitle: '新增权限',
     createChildTitle: '新增子级菜单/按钮',

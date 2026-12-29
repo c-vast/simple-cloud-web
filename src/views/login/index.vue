@@ -54,7 +54,11 @@ async function handleSubmit() {
     <div class="locale-switcher">
       <el-dropdown trigger="click" @command="handleLocaleCommand">
         <div class="locale-trigger" :title="t('layout.language')">
-          <el-icon><Globe /></el-icon>
+          <svg class="locale-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M3 12h18" />
+            <path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18Z" />
+          </svg>
           <span>{{ locale === 'zh-CN' ? '中文' : 'EN' }}</span>
           <el-icon><ArrowDown /></el-icon>
         </div>
@@ -178,6 +182,11 @@ async function handleSubmit() {
 .locale-trigger:hover {
   background: #fff;
   border-color: var(--el-color-primary);
+}
+
+.locale-icon {
+  width: 15px;
+  height: 15px;
 }
 
 .login-brand {
