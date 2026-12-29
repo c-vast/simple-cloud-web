@@ -7,6 +7,8 @@ import type {
   LongId,
   OperationLogItem,
   OperationLogQueryVO,
+  OperationLogSearchResultVO,
+  OperationLogSearchVO,
   PageResult,
   ResetPasswordVO,
   RoleAssignVO,
@@ -167,6 +169,12 @@ export const dictApi = {
 export const logApi = {
   list: (params: OperationLogQueryVO) =>
     request<PageResult<OperationLogItem>>({ url: '/systems/sysOperationLog/list', params }),
+  /** Elasticsearch 全文检索（返回带 highlights 与 score 的分页结果） */
+  search: (params: OperationLogSearchVO) =>
+    request<PageResult<OperationLogSearchResultVO>>({ url: '/systems/sysOperationLog/search', params }),
+  /** 从 MySQL 批量同步近 days 天历史日志到 ES，返回同步条数；days=0 表示全部 */
+  sync: (days = 90) =>
+    request<number>({ url: '/systems/sysOperationLog/sync', method: 'POST', params: { days } }),
   export: (params: OperationLogQueryVO) =>
     downloadFile({ url: '/systems/sysOperationLog/export', method: 'GET', params, fileName: '操作审计日志.xlsx' }),
 }

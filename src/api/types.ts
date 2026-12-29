@@ -187,6 +187,19 @@ export interface OperationLogQueryVO {
   endTime?: string
 }
 
+/** Elasticsearch 全文检索条件（继承 OperationLogQueryVO，增加 keyword 与 sortBy） */
+export interface OperationLogSearchVO extends OperationLogQueryVO {
+  keyword?: string
+  /** time=按操作时间倒序（默认），score=按相关度倒序 */
+  sortBy?: 'time' | 'score'
+}
+
+/** Elasticsearch 全文检索结果：字段名 -> 高亮片段（<em>命中词</em>）及相关度得分 */
+export interface OperationLogSearchResultVO extends OperationLogItem {
+  highlights?: Record<string, string[]>
+  score?: number | null
+}
+
 /** 部门信息（树形结构，parentId=0 为顶级） */
 export interface SysDeptDTO {
   id: LongId

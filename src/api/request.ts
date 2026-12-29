@@ -7,6 +7,8 @@ declare module 'axios' {
   interface AxiosRequestConfig {
     /** 为 true 时不自动弹出错误提示，由调用方自行处理 */
     silent?: boolean
+    /** 为 true 时响应拦截器返回完整 AxiosResponse（文件下载需读取 data 与响应头） */
+    rawResponse?: boolean
   }
 }
 
@@ -34,7 +36,7 @@ export function clearTokens() {
 const service: AxiosInstance = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
   timeout: 15_000,
-  headers: { 'Content-Type': 'application/json' },
+  // 不固定 Content-Type：由 axios 按请求体自动设置，避免覆盖 FormData 的 multipart boundary
   transformResponse: [
     (data: unknown) => {
       if (typeof data !== 'string' || !data) return data
@@ -71,6 +73,7 @@ function isApiResult(value: unknown): value is ApiResult {
 
 service.interceptors.response.use(
   (response) => {
+    if (response.config.rawResponse) return response as never
     const payload: unknown = response.data
     if (isApiResult(payload)) {
       // simple-cloud: code=0 表示成功，data 为实际业务数据（可能为 null）
@@ -89,10 +92,19 @@ service.interceptors.response.use(
     }
     return payload as never
   },
-  (error: AxiosError<ApiResult>) => {
+  async (error: AxiosError<ApiResult | Blob>) => {
     const status = error.response?.status
-    const code = error.response?.data?.code
-    const message = error.response?.data?.message
+    let body: unknown = error.response?.data
+    if (body instanceof Blob) {
+      try {
+        body = parseJsonSafely(await body.text())
+      } catch {
+        body = undefined
+      }
+    }
+    const data = (body && typeof body === 'object' ? body : {}) as Partial<ApiResult>
+    const code = data.code
+    const message = data.message
 
     if (status === 401 || (code !== undefined && AUTH_CODES.includes(code))) {
       handleUnauthorized(message || '登录已过期，请重新登录')
@@ -146,19 +158,33 @@ function parseContentDisposition(header?: string): string | undefined {
 /** 下载后端导出的 Excel 等二进制文件，复用鉴权令牌与统一错误处理 */
 export async function downloadFile(config: DownloadOptions): Promise<void> {
   const { fileName, ...requestConfig } = config
-  const response = await service.request<Blob>({ ...requestConfig, responseType: 'blob' })
+  const response = await service.request<Blob>({
+    ...requestConfig,
+    responseType: 'blob',
+    rawResponse: true,
+  })
   const blob = response.data
-  if (blob instanceof Blob && blob.type.includes('application/json')) {
-    const payload = parseJsonSafely(await blob.text()) as ApiResult
-    if (isApiResult(payload)) {
-      if (AUTH_CODES.includes(payload.code)) {
-        handleUnauthorized(payload.message || '登录已过期，请重新登录')
-        throw new Error(payload.message || '登录已过期')
-      }
-      const message = payload.message || `下载失败（${payload.code}）`
-      if (!config.silent) ElMessage.error(message)
-      throw new Error(message)
+  if (!(blob instanceof Blob)) {
+    if (!config.silent) ElMessage.error('下载失败：服务端未返回文件数据')
+    throw new Error('下载失败：服务端未返回文件数据')
+  }
+  if (blob.type.includes('application/json')) {
+    let payload: ApiResult | undefined
+    try {
+      const parsed: unknown = parseJsonSafely(await blob.text())
+      if (isApiResult(parsed)) payload = parsed
+    } catch {
+      // 响应体不是合法 JSON，按下载失败处理
     }
+    if (payload && AUTH_CODES.includes(payload.code)) {
+      handleUnauthorized(payload.message || '登录已过期，请重新登录')
+      throw new Error(payload.message || '登录已过期')
+    }
+    const message = payload
+      ? payload.message || `下载失败（${payload.code}）`
+      : '下载失败：服务端返回了非文件数据'
+    if (!config.silent) ElMessage.error(message)
+    throw new Error(message)
   }
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')

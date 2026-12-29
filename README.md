@@ -48,8 +48,10 @@ npm run build
 | 批量启用禁用 / 批量删除用户 | POST / DELETE | `/api/users/user/batchUpdateEnable`、`/batchRemove` |
 | 用户导入 / 导出（按当前查询条件）/ 导入模板 | POST / GET | `/api/users/user/import`、`/export`、`/importTemplate` |
 | 操作审计日志分页 / 导出 | GET | `/api/systems/sysOperationLog/list`、`/export` |
+| 操作日志 Elasticsearch 全文检索 | GET | `/api/systems/sysOperationLog/search?keyword=&page=&size=&module=&success=&startTime=&endTime=&sortBy=` |
+| 同步历史操作日志到 Elasticsearch | POST | `/api/systems/sysOperationLog/sync?days=90` |
 
-分页使用 MyBatis-Plus `Page` 的 `page`/`size` 入参及 `records`/`total` 返回结构。角色、菜单权限树、部门树与字典列表后端未提供分页接口，前端在 `listAll`/`listTree`/`listGroupByType` 结果上做本地筛选与分页；操作日志后端只提供查询与导出接口（无删除/清空），因此页面仅提供查看、筛选与导出。Excel 导出与模板下载统一走 `src/api/request.ts` 的 `downloadFile`，复用 `Authorization` 令牌与错误码处理。
+分页使用 MyBatis-Plus `Page` 的 `page`/`size` 入参及 `records`/`total` 返回结构。角色、菜单权限树、部门树与字典列表后端未提供分页接口，前端在 `listAll`/`listTree`/`listGroupByType` 结果上做本地筛选与分页；操作日志页面默认使用 Elasticsearch 全文检索（`OperationLogSearchVO` 支持 `keyword`、`sortBy=time|score` 及结构化筛选，结果含 `highlights` 高亮片段与 `score` 相关度），可切换至数据库列表模式（无删除/清空，支持查看、筛选与导出），ES 未启用或检索失败时可一键回退。历史同步与检索接口均需 `system:operationLog:list` 权限，Excel 导出与模板下载统一走 `src/api/request.ts` 的 `downloadFile`，复用 `Authorization` 令牌与错误码处理。
 
 ## 按钮级权限
 
