@@ -1,20 +1,58 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import SidebarMenu from './components/SidebarMenu.vue'
 import { useAppStore } from '@/stores/app'
+import { useNoticeStore } from '@/stores/notice'
 import { useUserStore } from '@/stores/user'
+import type { NoticeMyItemDTO } from '@/api'
 import type { AppRouteMeta } from '@/router'
+import { relativeTime } from '@/utils/format'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const userStore = useUserStore()
+const noticeStore = useNoticeStore()
+const noticePopoverVisible = ref(false)
 
 const breadcrumbs = computed(() => route.matched.filter((item) => (item.meta as AppRouteMeta).title))
+
+watch(() => userStore.token, (token) => {
+  if (token) noticeStore.start()
+  else noticeStore.stop()
+}, { immediate: true })
+
+onUnmounted(() => noticeStore.stop())
+
+async function openNotice(item: NoticeMyItemDTO) {
+  noticePopoverVisible.value = false
+  if (item.readStatus === 0) {
+    try {
+      await noticeStore.markRead(item.announcementId)
+    } catch {
+      // 请求拦截器已统一提示错误
+    }
+  }
+  await router.push({ path: '/notice/my', query: { announcementId: String(item.announcementId) } })
+}
+
+async function handleMarkAllRead() {
+  try {
+    const count = await noticeStore.markAllRead()
+    ElMessage.success(t('notice.markAllReadSuccess', { count }))
+  } catch {
+    // 请求拦截器已统一提示错误
+  }
+}
+
+function goTo(path: string) {
+  noticePopoverVisible.value = false
+  void router.push(path)
+}
 
 async function handleCommand(command: string) {
   if (command === 'password') {
@@ -92,6 +130,65 @@ async function handleCommand(command: string) {
         </div>
 
         <div class="header-right">
+          <el-popover
+            v-model:visible="noticePopoverVisible"
+            placement="bottom-end"
+            :width="340"
+            trigger="click"
+            popper-class="notice-popover"
+          >
+            <template #reference>
+              <el-badge
+                :value="noticeStore.unreadCount > 99 ? '99+' : noticeStore.unreadCount"
+                :hidden="noticeStore.unreadCount === 0"
+                class="notice-badge"
+              >
+                <el-button text class="notice-trigger" :title="t('route.notice')">
+                  <el-icon :size="19"><Bell /></el-icon>
+                </el-button>
+              </el-badge>
+            </template>
+            <div class="notice-panel">
+              <div class="notice-panel-header">
+                <span class="notice-panel-title">{{ t('notice.recentNotices') }}</span>
+                <el-button
+                  v-if="noticeStore.unreadCount > 0"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="handleMarkAllRead"
+                >
+                  {{ t('notice.markAllRead') }}
+                </el-button>
+              </div>
+              <div v-if="noticeStore.recent.length" class="notice-panel-list">
+                <div
+                  v-for="item in noticeStore.recent"
+                  :key="item.receiptId"
+                  class="notice-panel-item"
+                  :class="{ 'is-unread': item.readStatus === 0 }"
+                  @click="openNotice(item)"
+                >
+                  <span v-if="item.readStatus === 0" class="notice-unread-dot" />
+                  <div class="notice-panel-item-body">
+                    <div class="notice-panel-item-title">{{ item.title }}</div>
+                    <div class="notice-panel-item-meta">
+                      {{ item.categoryLabel }} · {{ relativeTime(item.publishTime) }}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <el-empty v-else :description="t('notice.emptyRecent')" :image-size="60" />
+              <div class="notice-panel-footer">
+                <el-button link type="primary" size="small" @click="goTo('/notice/my')">
+                  {{ t('notice.viewAll') }}
+                </el-button>
+                <el-button link type="primary" size="small" @click="goTo('/notice/subscription')">
+                  {{ t('notice.subscriptionTitle') }}
+                </el-button>
+              </div>
+            </div>
+          </el-popover>
           <el-tag v-if="!appStore.isMobile && userStore.roles.length" size="small" effect="plain" round>
             {{ userStore.roles[0] }}
           </el-tag>
@@ -258,6 +355,96 @@ async function handleCommand(command: string) {
 
 .user-trigger:hover {
   background: #f3f6fc;
+}
+
+.notice-badge {
+  display: inline-flex;
+  align-items: center;
+}
+
+.notice-trigger {
+  padding: 7px;
+  margin-left: -6px;
+  color: #4b5563;
+}
+
+.notice-panel-header,
+.notice-panel-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.notice-panel-header {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.notice-panel-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+.notice-panel-list {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.notice-panel-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.notice-panel-item:hover {
+  background: #f3f6fc;
+}
+
+.notice-panel-item.is-unread {
+  background: #f0f5ff;
+}
+
+.notice-unread-dot {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--el-color-primary);
+}
+
+.notice-panel-item-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.notice-panel-item-title {
+  font-size: 13px;
+  color: var(--app-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice-panel-item.is-unread .notice-panel-item-title {
+  font-weight: 600;
+}
+
+.notice-panel-item-meta {
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--app-muted);
+}
+
+.notice-panel-footer {
+  padding-top: 10px;
+  border-top: 1px solid var(--app-border);
 }
 
 .avatar {

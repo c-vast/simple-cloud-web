@@ -77,6 +77,32 @@ export const routes: RouteRecordRaw[] = [
         ],
       },
       {
+        path: 'notice',
+        name: 'Notice',
+        redirect: '/notice/my',
+        meta: { title: 'route.notice', icon: 'Bell', alwaysShow: true } satisfies AppRouteMeta,
+        children: [
+          {
+            path: 'my',
+            name: 'NoticeMy',
+            component: () => import('@/views/notice/my/index.vue'),
+            meta: { title: 'route.noticeMy' } satisfies AppRouteMeta,
+          },
+          {
+            path: 'announcement',
+            name: 'NoticeAnnouncement',
+            component: () => import('@/views/notice/announcement/index.vue'),
+            meta: { title: 'route.noticeAnnouncement', permission: 'notice:announcement:list' } satisfies AppRouteMeta,
+          },
+          {
+            path: 'subscription',
+            name: 'NoticeSubscription',
+            component: () => import('@/views/notice/subscription/index.vue'),
+            meta: { title: 'route.noticeSubscription' } satisfies AppRouteMeta,
+          },
+        ],
+      },
+      {
         path: 'profile',
         name: 'Profile',
         redirect: '/profile/password',

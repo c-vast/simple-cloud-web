@@ -6,6 +6,14 @@ import type {
   LoginParams,
   LoginResultDTO,
   LongId,
+  NoticeAnnouncementDTO,
+  NoticeMyItemDTO,
+  NoticeMyQueryVO,
+  NoticeQueryVO,
+  NoticeSaveVO,
+  NoticeStatsDTO,
+  NoticeSubscriptionDTO,
+  NoticeSubscriptionVO,
   OperationLogItem,
   OperationLogQueryVO,
   OperationLogSearchResultVO,
@@ -183,6 +191,43 @@ export const logApi = {
       params,
       fileName: i18n.global.t('log.exportFileName'),
     }),
+}
+
+/** 通知公告（经网关 /api/notices/** 转发至 simple-notice 服务） */
+export const noticeApi = {
+  create: (data: NoticeSaveVO) =>
+    request<LongId>({ url: '/notices/notice/create', method: 'POST', data }),
+  update: (data: NoticeSaveVO) =>
+    request<null>({ url: '/notices/notice/update', method: 'POST', data }),
+  remove: (id: LongId) =>
+    request<null>({ url: '/notices/notice/remove', method: 'DELETE', params: { id } }),
+  publish: (id: LongId) =>
+    request<string>({ url: '/notices/notice/publish', method: 'POST', params: { id } }),
+  revoke: (id: LongId) =>
+    request<null>({ url: '/notices/notice/revoke', method: 'POST', params: { id } }),
+  getById: (id: LongId) =>
+    request<NoticeAnnouncementDTO>({ url: '/notices/notice/getById', params: { id } }),
+  list: (params: NoticeQueryVO) =>
+    request<PageResult<NoticeAnnouncementDTO>>({ url: '/notices/notice/list', params }),
+  stats: (id: LongId) =>
+    request<NoticeStatsDTO>({ url: '/notices/notice/stats', params: { id } }),
+  /** 手动重试推送失败记录；两个参数均为空时重试全部失败记录 */
+  retryPush: (announcementId?: LongId, receiptId?: LongId) =>
+    request<number>({ url: '/notices/notice/retryPush', method: 'POST', params: { announcementId, receiptId } }),
+  myList: (params: NoticeMyQueryVO, silent = false) =>
+    request<PageResult<NoticeMyItemDTO>>({ url: '/notices/notice/my/list', params, silent }),
+  unreadCount: (silent = false) =>
+    request<number>({ url: '/notices/notice/my/unreadCount', silent }),
+  markRead: (announcementId: LongId) =>
+    request<null>({ url: '/notices/notice/my/read', method: 'POST', params: { announcementId } }),
+  markAllRead: () =>
+    request<number>({ url: '/notices/notice/my/readAll', method: 'POST' }),
+  subscriptions: () =>
+    request<NoticeSubscriptionDTO[]>({ url: '/notices/notice/my/subscriptions' }),
+  saveSubscriptions: (items: NoticeSubscriptionVO[]) =>
+    request<null>({ url: '/notices/notice/my/subscriptions', method: 'POST', data: { items } }),
+  /** SSE 长连接地址：需携带 Authorization 请求头，故使用 fetch 而非 EventSource */
+  streamUrl: () => `${import.meta.env.VITE_API_BASE_URL || '/api'}/notices/notice/my/stream`,
 }
 
 export * from './types'

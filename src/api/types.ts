@@ -250,3 +250,158 @@ export interface SysDictVO {
 }
 
 export type DictGroupResult = Record<string, SysDictDTO[]>
+
+/** 通知公告分类（对应 NoticeCategory） */
+export type NoticeCategory = 'SYSTEM' | 'BUSINESS' | 'MAINTENANCE' | 'SECURITY' | 'ACTIVITY'
+
+/** 推送渠道（对应 NoticeChannel） */
+export type NoticeChannel = 'IN_APP' | 'EMAIL' | 'SMS'
+
+/** 优先级：1紧急 2重要 3普通 4低（对应 NoticePriority） */
+export type NoticePriority = 1 | 2 | 3 | 4
+
+/** 发布范围：ALL全员 USER指定用户 ROLE角色分组 DEPT部门分组 */
+export type NoticeScopeType = 'ALL' | 'USER' | 'ROLE' | 'DEPT'
+
+/** 公告生命周期状态（对应 NoticeStatus） */
+export type NoticeStatus = 'DRAFT' | 'SCHEDULED' | 'PUBLISHED' | 'REVOKED' | 'EXPIRED'
+
+/** 单条送达记录的推送状态（对应 PushStatus） */
+export type PushStatus = 0 | 1 | 2 | 3 | 4
+
+/** 管理端公告视图（NoticeAnnouncementDTO） */
+export interface NoticeAnnouncementDTO {
+  id: LongId
+  title: string
+  content: string
+  category: NoticeCategory
+  categoryLabel?: string
+  priority: NoticePriority
+  priorityLabel?: string
+  scopeType: NoticeScopeType
+  scopeTargets?: LongId[]
+  channels: NoticeChannel[]
+  status: NoticeStatus
+  statusLabel?: string
+  pinned?: number
+  effectiveStart?: string | null
+  effectiveEnd?: string | null
+  publishTime?: string | null
+  publisherId?: LongId | null
+  publisherName?: string
+  targetCount?: number
+  createTime?: string
+  updateTime?: string
+}
+
+/** 用户端「我的公告」条目（NoticeMyItemDTO） */
+export interface NoticeMyItemDTO {
+  receiptId: LongId
+  announcementId: LongId
+  title: string
+  content: string
+  category: NoticeCategory
+  categoryLabel?: string
+  priority: NoticePriority
+  priorityLabel?: string
+  pinned?: number
+  channels?: NoticeChannel[]
+  effectiveStart?: string | null
+  effectiveEnd?: string | null
+  publishTime?: string | null
+  /** 0未读 1已读 */
+  readStatus: number
+  readTime?: string | null
+  pushStatus?: PushStatus
+}
+
+/** 公告送达、已读与推送统计（NoticeStatsDTO） */
+export interface NoticeStatsDTO {
+  announcementId: LongId
+  targetCount: number
+  readCount: number
+  unreadCount: number
+  pushSuccessCount: number
+  pushFailedCount: number
+  pushExhaustedCount: number
+  pushSkippedCount: number
+}
+
+/** 用户通知订阅偏好（NoticeSubscriptionDTO） */
+export interface NoticeSubscriptionDTO {
+  category: string
+  categoryLabel: string
+  enabled: boolean
+  inApp: boolean
+  email: boolean
+  sms: boolean
+  /** CUSTOM：用户显式配置；DEFAULT：系统默认偏好 */
+  source?: 'CUSTOM' | 'DEFAULT'
+}
+
+/** 订阅偏好保存项（NoticeSubscriptionVO） */
+export interface NoticeSubscriptionVO {
+  category: string
+  enabled: boolean
+  inApp: boolean
+  email: boolean
+  sms: boolean
+}
+
+/** SSE 实时推送事件（NoticeRealtimeEventDTO） */
+export interface NoticeRealtimeEventDTO {
+  eventType: 'PUSH' | 'REVOKE'
+  announcementId: LongId
+  /** 目标用户ID，null 表示广播 */
+  userId?: LongId | null
+  title: string
+  summary?: string
+  category?: NoticeCategory
+  priority?: NoticePriority
+  publishTime?: string
+  timestamp?: string
+}
+
+/** 管理端公告分页检索条件（NoticeQueryVO） */
+export interface NoticeQueryVO {
+  page?: number
+  size?: number
+  keyword?: string
+  category?: NoticeCategory | ''
+  priority?: NoticePriority | ''
+  status?: NoticeStatus | ''
+  scopeType?: NoticeScopeType | ''
+  publisherId?: LongId
+  startTime?: string
+  endTime?: string
+}
+
+/** 用户端「我的公告」分页检索条件（NoticeMyQueryVO） */
+export interface NoticeMyQueryVO {
+  page?: number
+  size?: number
+  keyword?: string
+  category?: NoticeCategory | ''
+  /** 0未读 1已读 */
+  readStatus?: number | ''
+  history?: boolean
+  startTime?: string
+  endTime?: string
+}
+
+/** 公告新增/编辑请求（NoticeSaveVO） */
+export interface NoticeSaveVO {
+  id?: LongId
+  title: string
+  content: string
+  category: NoticeCategory
+  priority: NoticePriority
+  scopeType: NoticeScopeType
+  scopeTargets?: LongId[]
+  channels: NoticeChannel[]
+  pinned?: number
+  /** 生效开始时间，毫秒时间戳；为空表示发布后立即生效 */
+  effectiveStart?: number | null
+  /** 生效结束时间，毫秒时间戳；为空表示长期有效 */
+  effectiveEnd?: number | null
+}
