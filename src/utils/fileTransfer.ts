@@ -128,8 +128,20 @@ export class UploadTask {
   }
 
   private partBytes(partNumber: number): number {
-    const start = (partNumber - 1) * this.partSize
-    return Math.max(0, Math.min(start + this.partSize, this.file.size) - start)
+    const partSize = Number(this.partSize)
+    const start = (partNumber - 1) * partSize
+    return Math.max(0, Math.min(start + partSize, this.file.size) - start)
+  }
+
+  /** 服务端返回的 partSize/partCount 必须是有效数字，避免字符串拼接导致切片越界 */
+  private applyUploadMeta(partSize: number, partCount: number): void {
+    const size = Number(partSize)
+    const count = Number(partCount)
+    if (!Number.isFinite(size) || size <= 0 || !Number.isInteger(count) || count <= 0) {
+      throw new Error(t('file.invalidPartMeta'))
+    }
+    this.partSize = size
+    this.partCount = count
   }
 
   private emit(status: TransferStatus, message?: string): void {
@@ -211,8 +223,7 @@ export class UploadTask {
         { signal: this.controller?.signal },
       )
       this.uploadId = init.uploadId
-      this.partSize = init.partSize
-      this.partCount = init.partCount
+      this.applyUploadMeta(init.partSize, init.partCount)
       this.completedParts = new Set(init.uploadedParts || [])
       this.emit('uploading')
       if (init.resumed && this.completedParts.size > 0) {
@@ -221,8 +232,15 @@ export class UploadTask {
     } else {
       // 已有会话时向服务端查询已上传分片，跳过已完成分片
       const status = await fileApi.getUploadStatus(this.uploadId, { signal: this.controller?.signal })
-      this.partSize = status.partSize
-      this.partCount = status.partCount
+      if (status.status && status.status !== 'UPLOADING') {
+        // 会话已过期/已取消/已完成，继续复用会上传失败，重新初始化会话
+        this.uploadId = ''
+        this.completedParts = new Set()
+        await this.uploadChunked()
+        return
+      }
+      this.uploadId = status.uploadId || this.uploadId
+      this.applyUploadMeta(status.partSize, status.partCount)
       this.completedParts = new Set(status.uploadedParts || [])
       this.emit('uploading')
     }
@@ -241,9 +259,10 @@ export class UploadTask {
   }
 
   private async uploadPartWithRetry(partNumber: number): Promise<void> {
-    const start = (partNumber - 1) * this.partSize
-    const end = Math.min(start + this.partSize, this.file.size)
-    // 分片严格按服务端 partSize 切分，最后一片为剩余字节
+    const partSize = Number(this.partSize)
+    const start = (partNumber - 1) * partSize
+    const end = Math.min(start + partSize, this.file.size)
+    // 分片严格按服务端 partSize 切分，最后一片为剩余字节，不得发送整文件剩余内容
     const blob = this.file.slice(start, end, 'application/octet-stream')
     this.currentPart = partNumber
     for (let attempt = 0; attempt <= PART_RETRY_TIMES; attempt++) {
@@ -264,6 +283,8 @@ export class UploadTask {
       } catch (error) {
         this.currentPartLoaded = 0
         if (this.paused || this.canceled) return
+        // 413 是单次请求超限，重试不会成功，直接透出服务端提示
+        if (axios.isAxiosError(error) && error.response?.status === 413) throw error
         if (attempt === PART_RETRY_TIMES) throw error
         await sleep(400 * (attempt + 1))
       }

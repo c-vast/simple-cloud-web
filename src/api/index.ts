@@ -304,8 +304,20 @@ export const fileApi = {
   info: (fileId: LongId) => request<FileInfoDTO>({ url: `/files/file/info/${fileId}` }),
   list: (params: FileQueryVO) =>
     request<PageResult<FileInfoDTO>>({ url: '/files/file/list', params }),
-  presignUrl: (fileId: LongId) =>
-    request<string>({ url: '/files/file/presignUrl', params: { fileId } }),
+  /** 获取临时下载预签名 URL（兼容后端将 URL 放在 message 而非 data 的响应） */
+  presignUrl: async (fileId: LongId): Promise<string | null> => {
+    const response = await request<AxiosResponse<{ data?: unknown; message?: unknown }>>({
+      url: '/files/file/presignUrl',
+      params: { fileId },
+      rawResponse: true,
+      silent: true,
+    })
+    const payload = response.data
+    if (typeof payload?.data === 'string' && payload.data.trim()) return payload.data.trim()
+    const message = payload?.message
+    if (typeof message === 'string' && /^https?:\/\//i.test(message.trim())) return message.trim()
+    return null
+  },
   remove: (fileId: LongId) =>
     request<null>({ url: '/files/file/delete', method: 'DELETE', params: { fileId } }),
 }

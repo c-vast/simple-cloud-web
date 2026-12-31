@@ -97,13 +97,16 @@ function handleFileChange(event: Event, forceChunked: boolean) {
 }
 
 function startUpload(file: File, forceChunked: boolean) {
-  let item: UploadTaskItem
+  const key = nextKey()
+  // 必须通过列表中的响应式代理更新进度，直接写闭包里的原始对象不会触发视图刷新
+  const updateProgress = (progress: UploadProgress) => {
+    const target = uploadTasks.value.find((item) => item.key === key)
+    if (target) target.progress = progress
+  }
   const task = new UploadTask({
     file,
     forceChunked,
-    onProgress: (progress) => {
-      item.progress = progress
-    },
+    onProgress: updateProgress,
     onResumed: (count) => {
       ElMessage.info(t('file.resumedSession', { count }))
     },
@@ -113,8 +116,8 @@ function startUpload(file: File, forceChunked: boolean) {
     },
     onError: (message) => ElMessage.error(message),
   })
-  item = {
-    key: nextKey(),
+  uploadTasks.value.unshift({
+    key,
     name: file.name,
     size: file.size,
     progress: {
@@ -127,25 +130,26 @@ function startUpload(file: File, forceChunked: boolean) {
       mode: forceChunked ? 'chunked' : 'direct',
     },
     task,
-  }
-  uploadTasks.value.unshift(item)
+  })
   void task.start()
 }
 
 function startDownload(row: FileInfoDTO) {
-  let item: DownloadTaskItem
+  const key = nextKey()
+  const updateProgress = (progress: DownloadProgress) => {
+    const target = downloadTasks.value.find((item) => item.key === key)
+    if (target) target.progress = progress
+  }
   const task = new DownloadTask({
     fileId: row.id,
     fileName: row.originalName,
     fileSize: row.fileSize,
     contentType: row.contentType,
-    onProgress: (progress) => {
-      item.progress = progress
-    },
+    onProgress: updateProgress,
     onError: (message) => ElMessage.error(message),
   })
-  item = {
-    key: nextKey(),
+  downloadTasks.value.unshift({
+    key,
     name: row.originalName,
     size: row.fileSize,
     progress: {
@@ -155,24 +159,52 @@ function startDownload(row: FileInfoDTO) {
       percent: 0,
     },
     task,
-  }
-  downloadTasks.value.unshift(item)
+  })
   void task.start()
 }
 
-async function copyPresignUrl(row: FileInfoDTO) {
-  try {
-    const url = await fileApi.presignUrl(row.id)
+async function copyText(text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
     try {
-      await navigator.clipboard.writeText(url)
-      ElMessage.success(t('file.presignCopied'))
+      await navigator.clipboard.writeText(text)
+      return true
     } catch {
-      await ElMessageBox.alert(url, t('file.presign'), {
-        confirmButtonText: t('common.close'),
-      })
+      // 剪贴板 API 不可用时回退至 execCommand
     }
+  }
+  const textarea = document.createElement('textarea')
+  textarea.value = text
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.appendChild(textarea)
+  textarea.select()
+  try {
+    return document.execCommand('copy')
+  } catch {
+    return false
+  } finally {
+    textarea.remove()
+  }
+}
+
+async function copyPresignUrl(row: FileInfoDTO) {
+  let url: unknown
+  try {
+    url = await fileApi.presignUrl(row.id)
   } catch {
     // 请求拦截器已统一提示错误
+    return
+  }
+  if (typeof url !== 'string' || !url.trim()) {
+    ElMessage.error(t('file.presignEmpty'))
+    return
+  }
+  if (await copyText(url)) {
+    ElMessage.success(t('file.presignCopied'))
+  } else {
+    await ElMessageBox.alert(url, t('file.presign'), {
+      confirmButtonText: t('common.close'),
+    })
   }
 }
 
