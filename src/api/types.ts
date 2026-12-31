@@ -405,3 +405,70 @@ export interface NoticeSaveVO {
   /** 生效结束时间，毫秒时间戳；为空表示长期有效 */
   effectiveEnd?: number | null
 }
+
+/** 文件元数据（FileInfoDTO） */
+export interface FileInfoDTO {
+  id: LongId
+  originalName: string
+  contentType?: string | null
+  fileSize: number
+  etag?: string | null
+  uploaderId?: LongId | null
+  uploaderName?: string | null
+  createTime?: string | null
+  /** 下载路径：/api/files/file/download/{id} */
+  downloadUrl?: string
+}
+
+/** 文件分页查询条件 */
+export interface FileQueryVO {
+  keyword?: string
+  page?: number
+  size?: number
+}
+
+/** 断点续传初始化请求（UploadInitVO） */
+export interface UploadInitVO {
+  fileName: string
+  fileSize: number
+  contentType?: string
+}
+
+/** 断点续传初始化响应（UploadInitDTO） */
+export interface UploadInitDTO {
+  uploadId: string
+  fileId: LongId
+  partSize: number
+  partCount: number
+  /** 服务端已确认上传的分片序号（从 1 开始） */
+  uploadedParts: number[]
+  expireTime?: string | null
+  /** true 表示复用了同名同大小且未过期的上传会话 */
+  resumed?: boolean
+}
+
+/** 单个分片上传响应（UploadPartDTO） */
+export interface UploadPartDTO {
+  uploadId: string
+  partNumber: number
+  partSize: number
+  etag?: string
+  uploaded?: boolean
+}
+
+/** 断点续传进度（UploadStatusDTO） */
+export interface UploadStatusDTO {
+  uploadId: string
+  originalName: string
+  totalSize: number
+  partSize: number
+  partCount: number
+  uploadedParts: number[]
+  uploadedSize: number
+  completed: boolean
+  /** UPLOADING 上传中 / COMPLETED 已完成 / ABORTED 已取消 / EXPIRED 已过期 */
+  status: 'UPLOADING' | 'COMPLETED' | 'ABORTED' | 'EXPIRED'
+  expireTime?: string | null
+  /** 合并完成后返回的文件 ID */
+  fileId?: LongId | null
+}

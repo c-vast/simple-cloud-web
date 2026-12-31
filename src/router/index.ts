@@ -103,6 +103,20 @@ export const routes: RouteRecordRaw[] = [
         ],
       },
       {
+        path: 'file',
+        name: 'File',
+        redirect: '/file/management',
+        meta: { title: 'route.file', icon: 'Folder', alwaysShow: true } satisfies AppRouteMeta,
+        children: [
+          {
+            path: 'management',
+            name: 'FileManagement',
+            component: () => import('@/views/file/management/index.vue'),
+            meta: { title: 'route.fileManagement', permission: 'file:file:list' } satisfies AppRouteMeta,
+          },
+        ],
+      },
+      {
         path: 'profile',
         name: 'Profile',
         redirect: '/profile/password',

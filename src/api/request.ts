@@ -151,7 +151,7 @@ export interface DownloadOptions extends AxiosRequestConfig {
   fileName?: string
 }
 
-function parseContentDisposition(header?: string): string | undefined {
+export function parseContentDisposition(header?: string): string | undefined {
   if (!header) return undefined
   const utf8 = /filename\*=utf-8''([^;]+)/i.exec(header)
   if (utf8?.[1]) {

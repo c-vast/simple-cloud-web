@@ -1,10 +1,10 @@
 # Admin Pro · 后台管理系统前端
 
-基于 Vue 3 + TypeScript + Vite + Element Plus（Vue 3 版 Element UI）构建，直接对接 [c-vast/simple-cloud](https://github.com/c-vast/simple-cloud) Spring Cloud 微服务后端。包含登录认证、修改密码、用户管理、角色与按钮级权限管理、部门管理、字典管理、操作日志管理，适配桌面端与移动端。
+基于 Vue 3 + TypeScript + Vite + Element Plus（Vue 3 版 Element UI）构建，直接对接 [c-vast/simple-cloud](https://github.com/c-vast/simple-cloud) Spring Cloud 微服务后端。包含登录认证、修改密码、用户管理、角色与按钮级权限管理、部门管理、字典管理、操作日志管理、通知公告，以及基于 MinIO 的文件上传下载与断点续传，适配桌面端与移动端。
 
 ## 启动
 
-需先启动 `simple-cloud` 的 Nacos、Redis、MySQL 及 `simple-gateway`、`simple-auth`、`simple-user`、`simple-system` 服务（网关默认端口 `8080`）。
+需先启动 `simple-cloud` 的 Nacos、Redis、MySQL、MinIO，以及 `simple-gateway`、`simple-auth`、`simple-user`、`simple-system`、`simple-notice`、`simple-file` 服务（网关默认端口 `8080`）；文件服务需先执行 `sql/file_sql.sql` 初始化 `simple_file` 库与菜单权限 3401-3404。
 
 ```bash
 npm install
@@ -50,8 +50,26 @@ npm run build
 | 操作审计日志分页 / 导出 | GET | `/api/systems/sysOperationLog/list`、`/export` |
 | 操作日志 Elasticsearch 全文检索 | GET | `/api/systems/sysOperationLog/search?keyword=&page=&size=&module=&success=&startTime=&endTime=&sortBy=` |
 | 同步历史操作日志到 Elasticsearch | POST | `/api/systems/sysOperationLog/sync?days=90` |
+| 文件单次直传 | POST | `/api/files/file/upload`（multipart `file`） |
+| 断点续传初始化/复用会话 | POST | `/api/files/file/upload/init`（JSON `UploadInitVO`） |
+| 上传单个分片 | POST | `/api/files/file/upload/part?uploadId=&partNumber=`（multipart `file`） |
+| 查询分片续传进度 | GET | `/api/files/file/upload/status?uploadId=` |
+| 合并分片完成上传 | POST | `/api/files/file/upload/complete?uploadId=` |
+| 取消上传并清理临时分片 | POST | `/api/files/file/upload/abort?uploadId=` |
+| 文件下载（支持 `Range`） | GET | `/api/files/file/download/{fileId}` |
+| 临时下载预签名 URL | GET | `/api/files/file/presignUrl?fileId=` |
+| 文件元数据 / 分页列表 / 删除 | GET / GET / DELETE | `/api/files/file/info/{fileId}`、`/api/files/file/list?keyword=&page=&size=`、`/api/files/file/delete?fileId=` |
 
 分页使用 MyBatis-Plus `Page` 的 `page`/`size` 入参及 `records`/`total` 返回结构。角色、菜单权限树、部门树与字典列表后端未提供分页接口，前端在 `listAll`/`listTree`/`listGroupByType` 结果上做本地筛选与分页；操作日志页面默认使用 Elasticsearch 全文检索（`OperationLogSearchVO` 支持 `keyword`、`sortBy=time|score` 及结构化筛选，结果含 `highlights` 高亮片段与 `score` 相关度），可切换至数据库列表模式（无删除/清空，支持查看、筛选与导出），ES 未启用或检索失败时可一键回退。历史同步与检索接口均需 `system:operationLog:list` 权限，Excel 导出与模板下载统一走 `src/api/request.ts` 的 `downloadFile`，复用 `Authorization` 令牌与错误码处理。
+
+## 文件服务对接（simple-file）
+
+对接 `simple-cloud` 最新提交 `6edc991`（`feat(file): 新增基于 MinIO 的文件服务模块`），对应后端 `simple-service/simple-file`（8093），网关路由 `/api/files/**` 经 `StripPrefix=2` 转发。
+
+- **上传**：`src/utils/fileTransfer.ts` 的 `UploadTask` 在文件超过 10MB 时自动进入分片断点续传，也可通过「分片续传」按钮强制分片；分片大小以 `/upload/init` 返回的 `partSize` 为准（后端默认 10MB，由 MinIO `composeObject` 合并要求决定），最后一片为剩余字节。初始化时后端对同一用户、同名同大小文件自动复用未过期会话，前端依据 `uploadedParts` 或 `/upload/status` 仅补传缺失分片，支持暂停、继续、取消及单片失败自动重试（最多 3 次）；取消时调用 `/upload/abort` 清理临时分片。小文件走 `/upload` 单次直传。
+- **下载**：`DownloadTask` 按 2MB 分块发送 `Range: bytes=start-end`，支持 `206 Partial Content` 续传、暂停、恢复与取消，使用响应头 `Content-Disposition`（含 `filename*=UTF-8''`）确定文件名；`416` 返回友好提示。列表中的「预签名链接」调用 `/presignUrl` 并复制到剪贴板。
+- **传输任务**：页面展示上传与下载任务的实时进度、分片数与状态，暂停后可继续，失败后可续传重试，并可清空已结束任务。
+- **权限码**：`file:file:list`（页面路由）、`file:file:upload`、`file:file:download`、`file:file:remove`，与 `sql/file_sql.sql` 中菜单 3401-3404 一致。
 
 ## 按钮级权限
 
@@ -59,6 +77,7 @@ npm run build
 
 - 用户：`system:user:list`、`system:user:save`、`system:user:update`、`system:user:resetPassword`、`system:user:remove`、`system:user:import`、`system:user:export`
 - 日志：`system:operationLog:list`、`system:operationLog:export`
+- 文件：`file:file:list`、`file:file:upload`、`file:file:download`、`file:file:remove`
 - 字典：`system:dict:list`、`system:dict:translate`、`system:dict:save`、`system:dict:update`、`system:dict:remove`、`system:dict:refresh`
 - 部门（仅前端控制）：`system:dept:list`、`system:dept:save`、`system:dept:update`、`system:dept:remove`
 - 超管通配：`*:*:*`
@@ -83,6 +102,6 @@ src/
 ├── router/         # 路由与登录/权限守卫
 ├── stores/         # Pinia 用户态（JWT 解析、权限集合）与布局态
 ├── styles/         # 全局样式与 Element Plus 主题变量
-├── utils/          # 日期格式化与 JWT 解析
-└── views/          # 登录、工作台、修改密码、系统管理各模块、错误页
+├── utils/          # 日期格式化、JWT 解析、分片上传与 Range 断点下载引擎
+└── views/          # 登录、工作台、修改密码、系统管理、通知公告、文件管理、错误页
 ```

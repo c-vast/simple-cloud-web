@@ -1,8 +1,11 @@
+import type { AxiosProgressEvent, AxiosResponse } from 'axios'
 import { i18n } from '@/locales'
 import { downloadFile, request, toFormParams } from './request'
 import type {
   ChangePasswordVO,
   DictGroupResult,
+  FileInfoDTO,
+  FileQueryVO,
   LoginParams,
   LoginResultDTO,
   LongId,
@@ -29,6 +32,10 @@ import type {
   SysMenuVO,
   SysRoleDTO,
   SysRoleVO,
+  UploadInitDTO,
+  UploadInitVO,
+  UploadPartDTO,
+  UploadStatusDTO,
   UserDetailDTO,
   UserPermissionDTO,
   UserQueryVO,
@@ -230,4 +237,78 @@ export const noticeApi = {
   streamUrl: () => `${import.meta.env.VITE_API_BASE_URL || '/api'}/notices/notice/my/stream`,
 }
 
+/** 文件服务（经网关 /api/files/** 转发至 simple-file 服务） */
+export const fileApi = {
+  /** 小文件单次直传 */
+  upload: (
+    file: File,
+    options?: { onUploadProgress?: (event: AxiosProgressEvent) => void; signal?: AbortSignal },
+  ) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return request<FileInfoDTO>({
+      url: '/files/file/upload',
+      method: 'POST',
+      data: formData,
+      timeout: 0,
+      silent: true,
+      onUploadProgress: options?.onUploadProgress,
+      signal: options?.signal,
+    })
+  },
+  /** 初始化或复用断点续传会话（同名同大小自动复用） */
+  initUpload: (data: UploadInitVO, options?: { signal?: AbortSignal }) =>
+    request<UploadInitDTO>({ url: '/files/file/upload/init', method: 'POST', data, silent: true, signal: options?.signal }),
+  /** 上传单个分片，partNumber 从 1 开始 */
+  uploadPart: (
+    uploadId: string,
+    partNumber: number,
+    blob: Blob,
+    options?: { onUploadProgress?: (event: AxiosProgressEvent) => void; signal?: AbortSignal },
+  ) => {
+    const formData = new FormData()
+    formData.append('uploadId', uploadId)
+    formData.append('partNumber', String(partNumber))
+    formData.append('file', blob, `part-${partNumber}`)
+    return request<UploadPartDTO>({
+      url: '/files/file/upload/part',
+      method: 'POST',
+      data: formData,
+      timeout: 0,
+      silent: true,
+      onUploadProgress: options?.onUploadProgress,
+      signal: options?.signal,
+    })
+  },
+  /** 查询已上传分片序号，供中断后仅补传缺失分片 */
+  getUploadStatus: (uploadId: string, options?: { signal?: AbortSignal }) =>
+    request<UploadStatusDTO>({ url: '/files/file/upload/status', params: { uploadId }, silent: true, signal: options?.signal }),
+  /** 合并分片并完成上传 */
+  completeUpload: (uploadId: string, options?: { signal?: AbortSignal }) =>
+    request<FileInfoDTO>({ url: '/files/file/upload/complete', method: 'POST', params: { uploadId }, timeout: 0, silent: true, signal: options?.signal }),
+  /** 取消上传并清理临时分片 */
+  abortUpload: (uploadId: string) =>
+    request<null>({ url: '/files/file/upload/abort', method: 'POST', params: { uploadId }, silent: true }),
+  /** 下载文件，range 形如 bytes=0-2097151；返回原始响应以读取 206/416 与响应头 */
+  download: (fileId: LongId, range?: string, options?: { signal?: AbortSignal }) =>
+    request<AxiosResponse<Blob>>({
+      url: `/files/file/download/${fileId}`,
+      method: 'GET',
+      responseType: 'blob',
+      rawResponse: true,
+      silent: true,
+      timeout: 0,
+      headers: range ? { Range: range } : undefined,
+      signal: options?.signal,
+    }),
+  info: (fileId: LongId) => request<FileInfoDTO>({ url: `/files/file/info/${fileId}` }),
+  list: (params: FileQueryVO) =>
+    request<PageResult<FileInfoDTO>>({ url: '/files/file/list', params }),
+  presignUrl: (fileId: LongId) =>
+    request<string>({ url: '/files/file/presignUrl', params: { fileId } }),
+  remove: (fileId: LongId) =>
+    request<null>({ url: '/files/file/delete', method: 'DELETE', params: { fileId } }),
+}
+
+export { parseContentDisposition } from './request'
 export * from './types'
