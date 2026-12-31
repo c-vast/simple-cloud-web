@@ -108,6 +108,26 @@ export const userApi = {
     downloadFile({ url: '/users/user/export', method: 'GET', params, fileName }),
   importTemplate: (fileName = i18n.global.t('user.importTemplateFileName')) =>
     downloadFile({ url: '/users/user/importTemplate', method: 'GET', fileName }),
+  /** 上传当前登录用户头像，返回含 avatarFileId / avatarUrl 的用户详情 */
+  uploadAvatar: (file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return request<UserDetailDTO>({ url: '/users/user/avatar', method: 'POST', data: formData, timeout: 0 })
+  },
+  /** 删除当前登录用户头像并清理文件服务对象 */
+  deleteAvatar: () => request<null>({ url: '/users/user/avatar', method: 'DELETE' }),
+  /** 读取指定用户头像图片字节（后端接口需登录态，故使用 axios 透传 Authorization） */
+  getAvatar: (userId: LongId, avatarFileId?: LongId | null, options?: { signal?: AbortSignal }) =>
+    request<AxiosResponse<Blob>>({
+      url: `/users/user/avatar/${userId}`,
+      method: 'GET',
+      params: avatarFileId !== null && avatarFileId !== undefined ? { fileId: avatarFileId } : undefined,
+      responseType: 'blob',
+      rawResponse: true,
+      silent: true,
+      timeout: 0,
+      signal: options?.signal,
+    }),
 }
 
 export const roleApi = {

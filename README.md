@@ -1,6 +1,6 @@
 # Admin Pro · 后台管理系统前端
 
-基于 Vue 3 + TypeScript + Vite + Element Plus（Vue 3 版 Element UI）构建，直接对接 [c-vast/simple-cloud](https://github.com/c-vast/simple-cloud) Spring Cloud 微服务后端。包含登录认证、修改密码、用户管理、角色与按钮级权限管理、部门管理、字典管理、操作日志管理、通知公告，以及基于 MinIO 的文件上传下载与断点续传，适配桌面端与移动端。
+基于 Vue 3 + TypeScript + Vite + Element Plus（Vue 3 版 Element UI）构建，直接对接 [c-vast/simple-cloud](https://github.com/c-vast/simple-cloud) Spring Cloud 微服务后端。包含登录认证、个人头像、修改密码、用户管理、角色与按钮级权限管理、部门管理、字典管理、操作日志管理、通知公告，以及基于 MinIO 的文件上传下载与断点续传，适配桌面端与移动端。
 
 ## 启动
 
@@ -59,6 +59,9 @@ npm run build
 | 文件下载（支持 `Range`） | GET | `/api/files/file/download/{fileId}` |
 | 临时下载预签名 URL | GET | `/api/files/file/presignUrl?fileId=` |
 | 文件元数据 / 分页列表 / 删除 | GET / GET / DELETE | `/api/files/file/info/{fileId}`、`/api/files/file/list?keyword=&page=&size=`、`/api/files/file/delete?fileId=` |
+| 上传当前用户头像（multipart `file`） | POST | `/api/users/user/avatar` |
+| 读取指定用户头像图片 | GET | `/api/users/user/avatar/{userId}?fileId={avatarFileId}` |
+| 删除当前用户头像 | DELETE | `/api/users/user/avatar` |
 
 分页使用 MyBatis-Plus `Page` 的 `page`/`size` 入参及 `records`/`total` 返回结构。角色、菜单权限树、部门树与字典列表后端未提供分页接口，前端在 `listAll`/`listTree`/`listGroupByType` 结果上做本地筛选与分页；操作日志页面默认使用 Elasticsearch 全文检索（`OperationLogSearchVO` 支持 `keyword`、`sortBy=time|score` 及结构化筛选，结果含 `highlights` 高亮片段与 `score` 相关度），可切换至数据库列表模式（无删除/清空，支持查看、筛选与导出），ES 未启用或检索失败时可一键回退。历史同步与检索接口均需 `system:operationLog:list` 权限，Excel 导出与模板下载统一走 `src/api/request.ts` 的 `downloadFile`，复用 `Authorization` 令牌与错误码处理。
 
@@ -70,6 +73,14 @@ npm run build
 - **下载**：`DownloadTask` 按 2MB 分块发送 `Range: bytes=start-end`，支持 `206 Partial Content` 续传、暂停、恢复与取消，使用响应头 `Content-Disposition`（含 `filename*=UTF-8''`）确定文件名；`416` 返回友好提示。列表中的「预签名链接」调用 `/presignUrl` 并复制到剪贴板。
 - **传输任务**：页面展示上传与下载任务的实时进度、分片数与状态，暂停后可继续，失败后可续传重试，并可清空已结束任务。
 - **权限码**：`file:file:list`（页面路由）、`file:file:upload`、`file:file:download`、`file:file:remove`，与 `sql/file_sql.sql` 中菜单 3401-3404 一致。
+
+## 用户头像
+
+对接 `simple-cloud` 提交 `57167b6`（`feat(user): 实现用户头像上传、获取与删除功能`）。头像文件存储于 `simple-file`（MinIO），`t_user` 仅保存 `avatar_file_id`；用户详情、用户列表与导出接口返回的 `UserDetailDTO` 包含 `avatarFileId` 与 `avatarUrl`（`/api/users/user/avatar/{userId}?fileId={avatarFileId}`，`fileId` 用于避免浏览器缓存旧图）。
+
+- **个人中心**：「个人头像」页与顶部用户菜单支持上传、更换与删除头像，前端按后端规则预校验 MIME（`png/jpeg/gif/webp/bmp`）与 2MB 上限（`user.avatar.max-size`）；超过 `spring.servlet.multipart` 上限时后端返回 413，`src/api/request.ts` 统一提示。
+- **鉴权读取**：`/api/users/user/avatar/{userId}` 需要登录态且无需 `file:file:download` 权限，因此 `src/components/UserAvatar.vue` 通过 `userApi.getAvatar` 携带 `Authorization` 请求图片字节并转为 Blob URL，失败或无头像时回退为昵称首字；顶部栏、个人头像页与用户管理列表均复用该组件。
+- **状态同步**：上传成功后 `useUserStore.uploadAvatar` 以返回的用户详情刷新 `userInfo`（含 `avatarFileId`/`avatarUrl`），删除后 `useUserStore.deleteAvatar` 清除本地头像字段，与后端 Redis 用户缓存刷新保持一致。
 
 ## 按钮级权限
 
@@ -95,7 +106,7 @@ npm run build
 ```text
 src/
 ├── api/            # 请求封装、接口与 DTO/VO 类型（按 simple-cloud 网关路由划分）
-├── components/     # 通用分页组件
+├── components/     # 通用分页与用户头像组件
 ├── directives/     # v-permission 按钮级权限指令
 ├── layout/         # 响应式布局（侧边栏、顶栏、移动端抽屉）
 ├── locales/        # vue-i18n 实例、zh-CN / en-US 语言包与 Element Plus 语言映射
@@ -103,5 +114,5 @@ src/
 ├── stores/         # Pinia 用户态（JWT 解析、权限集合）与布局态
 ├── styles/         # 全局样式与 Element Plus 主题变量
 ├── utils/          # 日期格式化、JWT 解析、分片上传与 Range 断点下载引擎
-└── views/          # 登录、工作台、修改密码、系统管理、通知公告、文件管理、错误页
+└── views/          # 登录、工作台、个人头像、修改密码、系统管理、通知公告、文件管理、错误页
 ```

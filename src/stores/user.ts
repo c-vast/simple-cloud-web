@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { authApi, type ChangePasswordVO, type LoginParams, type LongId, type SysMenuDTO, type UserDetailDTO } from '@/api'
+import { authApi, userApi, type ChangePasswordVO, type LoginParams, type LongId, type SysMenuDTO, type UserDetailDTO } from '@/api'
 import { clearTokens, getAccessToken, getRefreshToken, setTokens } from '@/api/request'
 import { i18n } from '@/locales'
 import { parseJwtClaims } from '@/utils/jwt'
@@ -18,6 +18,8 @@ export const useUserStore = defineStore('user', () => {
   const menus = ref<SysMenuDTO[]>([])
 
   const nickname = computed(() => userInfo.value?.nickname || username.value || i18n.global.t('common.notLoggedIn'))
+  const avatarFileId = computed(() => userInfo.value?.avatarFileId ?? null)
+  const avatarUrl = computed(() => userInfo.value?.avatarUrl ?? null)
   const roles = computed(() => roleCodes.value)
   const isSuperAdmin = computed(() => permissions.value.includes(SUPER_ADMIN_PERMISSION))
 
@@ -73,6 +75,24 @@ export const useUserStore = defineStore('user', () => {
     await authApi.changePassword(params)
   }
 
+  /** 上传头像后同步用户详情（含新的 avatarFileId / avatarUrl，用于刷新顶部栏头像缓存） */
+  async function uploadAvatar(file: File) {
+    const detail = await userApi.uploadAvatar(file)
+    if (detail) {
+      userInfo.value = detail
+      username.value = detail.username || username.value
+    }
+    return detail
+  }
+
+  /** 删除头像后清除本地头像字段，与后端缓存刷新保持一致 */
+  async function deleteAvatar() {
+    await userApi.deleteAvatar()
+    if (userInfo.value) {
+      userInfo.value = { ...userInfo.value, avatarFileId: null, avatarUrl: null }
+    }
+  }
+
   /** 网关无登出接口，直接清理本地令牌与权限缓存 */
   function logout() {
     resetState()
@@ -103,12 +123,16 @@ export const useUserStore = defineStore('user', () => {
     roleCodes,
     menus,
     nickname,
+    avatarFileId,
+    avatarUrl,
     roles,
     isSuperAdmin,
     hasPermission,
     login,
     getInfo,
     changePassword,
+    uploadAvatar,
+    deleteAvatar,
     logout,
     resetState,
   }

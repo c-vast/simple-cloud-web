@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import SidebarMenu from './components/SidebarMenu.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
 import { useAppStore } from '@/stores/app'
 import { useNoticeStore } from '@/stores/notice'
 import { useUserStore } from '@/stores/user'
@@ -55,7 +56,9 @@ function goTo(path: string) {
 }
 
 async function handleCommand(command: string) {
-  if (command === 'password') {
+  if (command === 'avatar') {
+    await router.push('/profile/avatar')
+  } else if (command === 'password') {
     await router.push('/profile/password')
   } else if (command === 'logout') {
     try {
@@ -194,12 +197,21 @@ async function handleCommand(command: string) {
           </el-tag>
           <el-dropdown trigger="click" @command="handleCommand">
             <div class="user-trigger">
-              <div class="avatar">{{ userStore.nickname.slice(0, 1).toUpperCase() }}</div>
+              <UserAvatar
+                :user-id="userStore.userId"
+                :avatar-url="userStore.avatarUrl"
+                :avatar-file-id="userStore.avatarFileId"
+                :name="userStore.nickname"
+                :size="32"
+              />
               <span v-if="!appStore.isMobile" class="user-name">{{ userStore.nickname }}</span>
               <el-icon v-if="!appStore.isMobile"><ArrowDown /></el-icon>
             </div>
             <template #dropdown>
               <el-dropdown-menu>
+                <el-dropdown-item command="avatar">
+                  <el-icon><User /></el-icon>{{ t('layout.profileAvatar') }}
+                </el-dropdown-item>
                 <el-dropdown-item command="password">
                   <el-icon><Key /></el-icon>{{ t('layout.changePassword') }}
                 </el-dropdown-item>
@@ -445,18 +457,6 @@ async function handleCommand(command: string) {
 .notice-panel-footer {
   padding-top: 10px;
   border-top: 1px solid var(--app-border);
-}
-
-.avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(135deg, #3b6ef6, #7aa2fa);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .user-name {

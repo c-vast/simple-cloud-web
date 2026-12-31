@@ -119,9 +119,15 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'profile',
         name: 'Profile',
-        redirect: '/profile/password',
+        redirect: '/profile/avatar',
         meta: { title: 'route.profile', icon: 'User', alwaysShow: true } satisfies AppRouteMeta,
         children: [
+          {
+            path: 'avatar',
+            name: 'ProfileAvatar',
+            component: () => import('@/views/profile/avatar.vue'),
+            meta: { title: 'route.avatar' } satisfies AppRouteMeta,
+          },
           {
             path: 'password',
             name: 'ChangePassword',

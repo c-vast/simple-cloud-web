@@ -15,6 +15,7 @@ import {
   type UserUpdateVO,
 } from '@/api'
 import Pagination from '@/components/Pagination.vue'
+import UserAvatar from '@/components/UserAvatar.vue'
 import { useUserStore } from '@/stores/user'
 import { formatDateTime } from '@/utils/format'
 import { buildDeptNameMap, uniqueIds, verifyExistingDeptIds } from '@/utils/dept'
@@ -491,6 +492,17 @@ onMounted(() => {
         >
           <el-table-column type="selection" width="46" align="center" :selectable="() => canUpdate || canRemove" />
           <el-table-column prop="id" :label="t('common.id')" width="80" align="center" />
+          <el-table-column :label="t('user.avatar')" width="64" align="center">
+            <template #default="{ row }">
+              <UserAvatar
+                :user-id="row.id"
+                :avatar-url="row.avatarUrl"
+                :avatar-file-id="row.avatarFileId"
+                :name="row.nickname || row.username"
+                :size="32"
+              />
+            </template>
+          </el-table-column>
           <el-table-column prop="username" :label="t('user.username')" min-width="120" show-overflow-tooltip />
           <el-table-column prop="nickname" :label="t('user.nickname')" min-width="110" show-overflow-tooltip />
           <el-table-column prop="email" :label="t('user.email')" min-width="180" show-overflow-tooltip />

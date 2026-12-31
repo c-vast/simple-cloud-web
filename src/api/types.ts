@@ -38,6 +38,10 @@ export interface UserDetailDTO {
   enable: number
   /** 所属部门ID（t_user.dept_id） */
   deptId?: LongId | null
+  /** 头像文件ID（关联 simple_file.t_file_info.id） */
+  avatarFileId?: LongId | null
+  /** 头像访问路径：/api/users/user/avatar/{userId}?fileId={avatarFileId} */
+  avatarUrl?: string | null
   createTime?: string
   updateTime?: string
 }

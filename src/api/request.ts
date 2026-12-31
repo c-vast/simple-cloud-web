@@ -124,6 +124,8 @@ service.interceptors.response.use(
       if (!error.config?.silent) ElMessage.error(message || t('api.forbidden'))
     } else if (status === 404) {
       if (!error.config?.silent) ElMessage.error(message || t('api.notFound'))
+    } else if (status === 413) {
+      if (!error.config?.silent) ElMessage.error(message || t('api.payloadTooLarge'))
     } else if (error.code === 'ECONNABORTED') {
       if (!error.config?.silent) ElMessage.error(t('api.timeout'))
     } else {
