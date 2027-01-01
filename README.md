@@ -1,6 +1,6 @@
 # Admin Pro · 后台管理系统前端
 
-基于 Vue 3 + TypeScript + Vite + Element Plus（Vue 3 版 Element UI）构建，直接对接 [c-vast/simple-cloud](https://github.com/c-vast/simple-cloud) Spring Cloud 微服务后端。包含登录认证、个人头像、修改密码、用户管理、角色与按钮级权限管理、部门管理、字典管理、操作日志管理、通知公告，以及基于 MinIO 的文件上传下载与断点续传，适配桌面端与移动端。
+基于 Vue 3 + TypeScript + Vite + Element Plus（Vue 3 版 Element UI）构建，直接对接 [c-vast/simple-cloud](https://github.com/c-vast/simple-cloud) Spring Cloud 微服务后端。包含登录认证、用户资料（详细资料、个人头像与修改密码）、用户管理、角色与按钮级权限管理、部门管理、字典管理、操作日志管理、通知公告，以及基于 MinIO 的文件上传下载与断点续传，适配桌面端与移动端。
 
 ## 启动
 
@@ -78,8 +78,8 @@ npm run build
 
 对接 `simple-cloud` 提交 `57167b6`（`feat(user): 实现用户头像上传、获取与删除功能`）。头像文件存储于 `simple-file`（MinIO），`t_user` 仅保存 `avatar_file_id`；用户详情、用户列表与导出接口返回的 `UserDetailDTO` 包含 `avatarFileId` 与 `avatarUrl`（`/api/users/user/avatar/{userId}?fileId={avatarFileId}`，`fileId` 用于避免浏览器缓存旧图）。
 
-- **个人中心**：「个人头像」页与顶部用户菜单支持上传、更换与删除头像，前端按后端规则预校验 MIME（`png/jpeg/gif/webp/bmp`）与 2MB 上限（`user.avatar.max-size`）；超过 `spring.servlet.multipart` 上限时后端返回 413，`src/api/request.ts` 统一提示。
-- **鉴权读取**：`/api/users/user/avatar/{userId}` 需要登录态且无需 `file:file:download` 权限，因此 `src/components/UserAvatar.vue` 通过 `userApi.getAvatar` 携带 `Authorization` 请求图片字节并转为 Blob URL，失败或无头像时回退为昵称首字；顶部栏、个人头像页与用户管理列表均复用该组件。
+- **用户资料**：`/profile` 页面合并展示账号详细资料、个人头像上传/更换/删除与密码修改；顶部用户菜单也统一跳转至该页。前端按后端规则预校验 MIME（`png/jpeg/gif/webp/bmp`）与 2MB 上限（`user.avatar.max-size`）；超过 `spring.servlet.multipart` 上限时后端返回 413，`src/api/request.ts` 统一提示。旧路径 `/profile/avatar` 与 `/profile/password` 保留重定向至 `/profile`。
+- **鉴权读取**：`/api/users/user/avatar/{userId}` 需要登录态且无需 `file:file:download` 权限，因此 `src/components/UserAvatar.vue` 通过 `userApi.getAvatar` 携带 `Authorization` 请求图片字节并转为 Blob URL，失败或无头像时回退为昵称首字；顶部栏、用户资料页与用户管理列表均复用该组件。
 - **状态同步**：上传成功后 `useUserStore.uploadAvatar` 以返回的用户详情刷新 `userInfo`（含 `avatarFileId`/`avatarUrl`），删除后 `useUserStore.deleteAvatar` 清除本地头像字段，与后端 Redis 用户缓存刷新保持一致。
 
 ## 按钮级权限
@@ -114,5 +114,5 @@ src/
 ├── stores/         # Pinia 用户态（JWT 解析、权限集合）与布局态
 ├── styles/         # 全局样式与 Element Plus 主题变量
 ├── utils/          # 日期格式化、JWT 解析、分片上传与 Range 断点下载引擎
-└── views/          # 登录、工作台、个人头像、修改密码、系统管理、通知公告、文件管理、错误页
+└── views/          # 登录、工作台、用户资料、系统管理、通知公告、文件管理、错误页
 ```

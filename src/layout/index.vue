@@ -56,10 +56,8 @@ function goTo(path: string) {
 }
 
 async function handleCommand(command: string) {
-  if (command === 'avatar') {
-    await router.push('/profile/avatar')
-  } else if (command === 'password') {
-    await router.push('/profile/password')
+  if (command === 'profile') {
+    await router.push('/profile')
   } else if (command === 'logout') {
     try {
       await ElMessageBox.confirm(t('layout.logoutConfirm'), t('layout.logoutTitle'), {
@@ -209,11 +207,8 @@ async function handleCommand(command: string) {
             </div>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item command="avatar">
-                  <el-icon><User /></el-icon>{{ t('layout.profileAvatar') }}
-                </el-dropdown-item>
-                <el-dropdown-item command="password">
-                  <el-icon><Key /></el-icon>{{ t('layout.changePassword') }}
+                <el-dropdown-item command="profile">
+                  <el-icon><User /></el-icon>{{ t('layout.profile') }}
                 </el-dropdown-item>
                 <el-dropdown-item command="logout" divided>
                   <el-icon><SwitchButton /></el-icon>{{ t('layout.logout') }}
