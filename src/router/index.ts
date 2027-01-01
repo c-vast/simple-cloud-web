@@ -60,7 +60,12 @@ export const routes: RouteRecordRaw[] = [
             path: 'permission',
             name: 'PermissionManage',
             component: () => import('@/views/system/permission/index.vue'),
-            meta: { title: 'route.permission', permission: 'system:permission:list' } satisfies AppRouteMeta,
+            meta: { title: 'route.permission', permission: 'system:menu:list' } satisfies AppRouteMeta,
+          },
+          {
+            path: 'menu',
+            redirect: '/system/permission',
+            meta: { hidden: true } satisfies AppRouteMeta,
           },
           {
             path: 'dict',

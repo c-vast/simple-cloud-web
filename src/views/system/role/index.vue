@@ -29,10 +29,14 @@ const deptTree = ref<SysDeptDTO[]>([])
 
 const query = reactive({ keyword: '', status: '', page: 1, size: 10 })
 
-const canCreate = computed(() => userStore.hasPermission('system:role:list'))
-const canUpdate = computed(() => userStore.hasPermission('system:role:list'))
-const canRemove = computed(() => userStore.hasPermission('system:role:list'))
-const canAssign = computed(() => userStore.hasPermission('system:role:list'))
+const canCreate = computed(() => userStore.hasPermission('system:role:save'))
+const canUpdate = computed(() => userStore.hasPermission('system:role:update'))
+const canRemove = computed(() => userStore.hasPermission('system:role:remove'))
+const canReadMenu = computed(() => userStore.hasPermission('system:menu:list'))
+const canReadDept = computed(() => userStore.hasPermission(['system:dept:list', 'system:user:list']))
+const canAssignUsers = computed(() => userStore.hasPermission(['system:role:assignUsers', 'system:role:update']))
+const canAssignMenus = computed(() => canReadMenu.value && userStore.hasPermission(['system:role:assignMenus', 'system:role:update']))
+const canAssignDepts = computed(() => canReadDept.value && userStore.hasPermission(['system:role:assignDepts', 'system:role:update']))
 
 const filteredRoles = computed(() => {
   const keyword = query.keyword.trim().toLowerCase()
@@ -50,6 +54,7 @@ const list = computed(() => {
 const total = computed(() => filteredRoles.value.length)
 
 async function loadDepts() {
+  if (!canReadDept.value) return
   try {
     deptTree.value = (await deptApi.listTree()) ?? []
   } catch {
@@ -61,14 +66,21 @@ async function loadAll() {
   loading.value = true
   loadError.value = ''
   try {
-    const [roles, menus, depts] = await Promise.all([
-      roleApi.listAll(),
-      permissionApi.listTree(),
-      deptApi.listTree(),
-    ])
-    allRoles.value = roles ?? []
-    menuTree.value = menus ?? []
-    deptTree.value = depts ?? []
+    const tasks: Promise<void>[] = [
+      roleApi.listAll().then((res) => { allRoles.value = res ?? [] }),
+    ]
+    // 菜单树与部门树属于跨模块读取，按后端 @RequirePermission 分别判断，避免无权限时拖垮角色列表
+    if (canReadMenu.value) {
+      tasks.push(permissionApi.listTree().then((res) => { menuTree.value = res ?? [] }).catch(() => { menuTree.value = [] }))
+    } else {
+      menuTree.value = []
+    }
+    if (canReadDept.value) {
+      tasks.push(deptApi.listTree().then((res) => { deptTree.value = res ?? [] }).catch(() => { deptTree.value = [] }))
+    } else {
+      deptTree.value = []
+    }
+    await Promise.all(tasks)
   } catch (error) {
     loadError.value = error instanceof Error ? error.message : t('role.loadFailed')
   } finally {
@@ -139,14 +151,16 @@ async function openEdit(row: SysRoleDTO) {
   })
   formRef.value?.clearValidate()
   // 编辑前先读取已绑定部门，防止 assignDepts 全量覆盖时误清空原有部门关联
-  assignLoading.value = true
-  try {
-    formDefaultDeptKeys.value = (await roleApi.listDeptIdsByRoleId(row.id)) ?? []
-  } catch {
-    deptBindLoadError.value = true
-    ElMessage.warning(t('role.deptLoadWarning'))
-  } finally {
-    assignLoading.value = false
+  if (canAssignDepts.value) {
+    assignLoading.value = true
+    try {
+      formDefaultDeptKeys.value = (await roleApi.listDeptIdsByRoleId(row.id)) ?? []
+    } catch {
+      deptBindLoadError.value = true
+      ElMessage.warning(t('role.deptLoadWarning'))
+    } finally {
+      assignLoading.value = false
+    }
   }
   dialogVisible.value = true
   void loadDepts()
@@ -162,6 +176,7 @@ function readFormDeptIds(): LongId[] {
 
 /** 校验并写入角色-部门关联（assignDepts 为全量替换语义） */
 async function bindRoleDepts(roleId: LongId, force: boolean) {
+  if (!canAssignDepts.value) return
   const selected = readFormDeptIds()
   if (!selected.length && !force) return
   const existing = await verifyExistingDeptIds(selected)
@@ -265,6 +280,13 @@ function collectCodes(nodes: SysMenuDTO[]) {
 async function openAssign(row: SysRoleDTO) {
   assignRole.value = row
   codeMap.value = {}
+  if (!menuTree.value.length) {
+    try {
+      menuTree.value = (await permissionApi.listTree()) ?? []
+    } catch {
+      menuTree.value = []
+    }
+  }
   collectCodes(menuTree.value)
   assignLoading.value = true
   try {
@@ -315,11 +337,12 @@ async function openAssignUsers(row: SysRoleDTO) {
   assignUsersLoading.value = true
   try {
     const [users, assigned] = await Promise.all([
-      userApi.list({ page: 1, size: 200 }),
+      userStore.hasPermission('system:user:list') ? userApi.list({ page: 1, size: 200 }) : Promise.resolve(null),
       roleApi.listUsersByRoleId(row.id),
     ])
-    userOptions.value = users.records ?? []
+    userOptions.value = users?.records ?? []
     selectedUserIds.value = (assigned ?? []).map((u) => u.id)
+    if (!users) ElMessage.warning(t('role.assignUsersNoUserList'))
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : t('role.assignUsersFailed'))
   } finally {
@@ -399,7 +422,7 @@ onMounted(loadAll)
         <h1 class="page-title">{{ t('role.title') }}</h1>
         <p class="page-desc">{{ t('role.desc') }}</p>
       </div>
-      <el-button v-permission="'system:role:list'" type="primary" :icon="'Plus'" @click="openCreate">
+      <el-button v-permission="'system:role:save'" type="primary" :icon="'Plus'" @click="openCreate">
         {{ t('role.create') }}
       </el-button>
     </div>
@@ -450,11 +473,11 @@ onMounted(loadAll)
               </span>
             </template>
           </el-table-column>
-          <el-table-column v-if="canAssign || canUpdate || canRemove" :label="t('common.action')" width="360" fixed="right" align="center">
+          <el-table-column v-if="canAssignUsers || canAssignMenus || canAssignDepts || canUpdate || canRemove" :label="t('common.action')" width="360" fixed="right" align="center">
             <template #default="{ row }">
-              <el-button v-if="canAssign" link type="primary" :icon="'Key'" @click="openAssign(row)">{{ t('role.assignPermission') }}</el-button>
-              <el-button v-if="canAssign" link type="primary" :icon="'OfficeBuilding'" @click="openAssignDepts(row)">{{ t('role.assignDepts') }}</el-button>
-              <el-button v-if="canAssign" link type="primary" :icon="'User'" @click="openAssignUsers(row)">{{ t('role.assignUsers') }}</el-button>
+              <el-button v-if="canAssignMenus" link type="primary" :icon="'Key'" @click="openAssign(row)">{{ t('role.assignPermission') }}</el-button>
+              <el-button v-if="canAssignDepts" link type="primary" :icon="'OfficeBuilding'" @click="openAssignDepts(row)">{{ t('role.assignDepts') }}</el-button>
+              <el-button v-if="canAssignUsers" link type="primary" :icon="'User'" @click="openAssignUsers(row)">{{ t('role.assignUsers') }}</el-button>
               <el-button v-if="canUpdate" link type="primary" :icon="'Edit'" @click="openEdit(row)">{{ t('common.edit') }}</el-button>
               <el-button v-if="canRemove" link type="danger" :icon="'Delete'" @click="handleDelete(row)">{{ t('common.delete') }}</el-button>
             </template>
@@ -487,7 +510,7 @@ onMounted(loadAll)
         <el-form-item :label="t('role.roleCode')" prop="roleCode">
           <el-input v-model="form.roleCode" :placeholder="t('role.roleCodePlaceholder')" />
         </el-form-item>
-        <el-form-item :label="t('role.bindDepts')">
+        <el-form-item v-if="canAssignDepts" :label="t('role.bindDepts')">
           <el-tree
             ref="formDeptTreeRef"
             v-loading="assignLoading"

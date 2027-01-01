@@ -27,7 +27,7 @@ const shortcuts = [
   { title: 'route.user', desc: 'dashboard.shortcutUser', path: '/system/user', icon: 'User', permission: 'system:user:list' },
   { title: 'route.role', desc: 'dashboard.shortcutRole', path: '/system/role', icon: 'UserFilled', permission: 'system:role:list' },
   { title: 'route.dept', desc: 'dashboard.shortcutDept', path: '/system/dept', icon: 'OfficeBuilding', permission: 'system:dept:list' },
-  { title: 'route.permission', desc: 'dashboard.shortcutPermission', path: '/system/permission', icon: 'Key', permission: 'system:permission:list' },
+  { title: 'route.permission', desc: 'dashboard.shortcutPermission', path: '/system/permission', icon: 'Key', permission: 'system:menu:list' },
   { title: 'route.dict', desc: 'dashboard.shortcutDict', path: '/system/dict', icon: 'Collection', permission: 'system:dict:list' },
   { title: 'route.log', desc: 'dashboard.shortcutLog', path: '/system/log', icon: 'Tickets', permission: 'system:operationLog:list' },
 ]
@@ -53,7 +53,7 @@ async function loadDashboard() {
     if (userStore.hasPermission('system:dept:list')) {
       tasks.push(deptApi.listTree().then((res) => { stats.value.depts = countDepts(res ?? []) }))
     }
-    if (userStore.hasPermission('system:permission:list')) {
+    if (userStore.hasPermission('system:menu:list')) {
       tasks.push(permissionApi.listTree().then((res) => { stats.value.permissions = countNodes(res ?? []) }))
     }
     if (userStore.hasPermission('system:dict:list')) {

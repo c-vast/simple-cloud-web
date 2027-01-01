@@ -130,6 +130,7 @@ export const userApi = {
     }),
 }
 
+/** 角色管理（后端 SysRoleController 的 @RequirePermission 对应 system:role:* 权限码） */
 export const roleApi = {
   listAll: () => request<SysRoleDTO[]>({ url: '/systems/sysRole/listAll' }),
   save: (data: SysRoleVO) => request<null>({ url: '/systems/sysRole/save', method: 'POST', data }),
@@ -153,6 +154,7 @@ export const roleApi = {
     request<LongId[]>({ url: '/systems/sysRole/listDeptIdsByRoleId', params: { roleId } }),
 }
 
+/** 菜单与按钮权限管理（后端 SysMenuController 的 @RequirePermission 对应 system:menu:* 权限码） */
 export const permissionApi = {
   listTree: () => request<SysMenuDTO[]>({ url: '/systems/sysMenu/listTree' }),
   getById: (id: LongId) => request<SysMenuDTO>({ url: '/systems/sysMenu/getById', params: { id } }),
@@ -161,7 +163,7 @@ export const permissionApi = {
   remove: (id: LongId) => request<null>({ url: '/systems/sysMenu/remove', method: 'DELETE', params: { id } }),
 }
 
-/** 部门管理（后端 SysDeptController 未加 @RequirePermission，前端按 system:dept:* 控制） */
+/** 部门管理（后端 SysDeptController 的 @RequirePermission 对应 system:dept:* 权限码） */
 export const deptApi = {
   listTree: () => request<SysDeptDTO[]>({ url: '/systems/sysDept/listTree' }),
   getById: (id: LongId) => request<SysDeptDTO>({ url: '/systems/sysDept/getById', params: { id } }),

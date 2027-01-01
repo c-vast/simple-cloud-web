@@ -337,6 +337,7 @@ const enUS: typeof zhCN = {
     assignUsersSuccess: 'Role users assigned successfully',
     assignUsersFailed: 'Failed to load role users',
     assignUsersSubmitFailed: 'Failed to assign users',
+    assignUsersNoUserList: 'Without user list permission, only users already assigned to this role are shown',
     assignDepts: 'Data Scope',
     assignDeptsTitle: 'Data Scope Departments · {name}',
     assignDeptsHint: 'Select departments accessible to this role, stored in t_sys_role_dept.',

@@ -15,9 +15,9 @@ const flatList = ref<SysMenuDTO[]>([])
 const expandAll = ref(true)
 const tableKey = ref(0)
 
-const canCreate = computed(() => userStore.hasPermission('system:permission:list'))
-const canUpdate = computed(() => userStore.hasPermission('system:permission:list'))
-const canDelete = computed(() => userStore.hasPermission('system:permission:list'))
+const canCreate = computed(() => userStore.hasPermission('system:menu:save'))
+const canUpdate = computed(() => userStore.hasPermission('system:menu:update'))
+const canDelete = computed(() => userStore.hasPermission('system:menu:remove'))
 
 const typeMeta: Record<number, { label: string; tag: 'info' | 'primary' | 'warning' }> = {
   1: { label: 'common.directory', tag: 'info' },
@@ -202,7 +202,7 @@ onMounted(loadList)
         <h1 class="page-title">{{ t('permission.title') }}</h1>
         <p class="page-desc">{{ t('permission.desc') }}</p>
       </div>
-      <el-button v-permission="'system:permission:list'" type="primary" :icon="'Plus'" @click="openCreate()">
+      <el-button v-permission="'system:menu:save'" type="primary" :icon="'Plus'" @click="openCreate()">
         {{ t('permission.create') }}
       </el-button>
     </div>

@@ -4,7 +4,7 @@
 
 ## 启动
 
-需先启动 `simple-cloud` 的 Nacos、Redis、MySQL、MinIO，以及 `simple-gateway`、`simple-auth`、`simple-user`、`simple-system`、`simple-notice`、`simple-file` 服务（网关默认端口 `8080`）；文件服务需先执行 `sql/file_sql.sql` 初始化 `simple_file` 库与菜单权限 3401-3404。
+需先启动 `simple-cloud` 的 Nacos、Redis、MySQL、MinIO，以及 `simple-gateway`、`simple-auth`、`simple-user`、`simple-system`、`simple-notice`、`simple-file` 服务（网关默认端口 `8080`）；执行 `sql/sys_sql.sql` 初始化角色/部门/菜单管理权限（菜单 3501-3704），文件服务需先执行 `sql/file_sql.sql` 初始化 `simple_file` 库与菜单权限 3401-3404。
 
 ```bash
 npm install
@@ -84,16 +84,18 @@ npm run build
 
 ## 按钮级权限
 
-后端 `PermissionAspect` 按 `@RequirePermission` 校验网关透传的 `X-Permissions`，超管通配权限为 `*:*:*`。前端 `useUserStore.hasPermission()` 采用相同规则，菜单由路由 `meta.permission` 控制，按钮通过 `v-permission` 指令控制。权限码与 SQL 初始化脚本 `sql/权限sql.sql` 对齐，例如：
+对接 `simple-cloud` 最新提交 `fe4f1309`（`feat(auth): 添加角色部门菜单管理模块权限控制`）。后端 `PermissionAspect` 按 `@RequirePermission` 校验网关透传的 `X-Permissions`，超管通配权限为 `*:*:*`。前端 `useUserStore.hasPermission()` 采用相同规则（数组表示任一匹配），菜单由路由 `meta.permission` 控制，按钮通过 `v-permission` 指令或 `hasPermission` 控制。权限码与 `sql/sys_sql.sql` 的 `t_sys_menu` 初始化菜单一一对应：
 
-- 用户：`system:user:list`、`system:user:save`、`system:user:update`、`system:user:resetPassword`、`system:user:remove`、`system:user:import`、`system:user:export`
+- 用户（菜单 3101-3107）：`system:user:list`、`system:user:save`、`system:user:update`、`system:user:resetPassword`、`system:user:remove`、`system:user:import`、`system:user:export`
+- 角色（菜单 3501-3507）：`system:role:list`、`system:role:save`、`system:role:update`、`system:role:remove`、`system:role:assignUsers`、`system:role:assignMenus`、`system:role:assignDepts`
+- 部门（菜单 3601-3604）：`system:dept:list`、`system:dept:save`、`system:dept:update`、`system:dept:remove`
+- 菜单管理（菜单 3701-3704）：`system:menu:list`、`system:menu:save`、`system:menu:update`、`system:menu:remove`
 - 日志：`system:operationLog:list`、`system:operationLog:export`
 - 文件：`file:file:list`、`file:file:upload`、`file:file:download`、`file:file:remove`
 - 字典：`system:dict:list`、`system:dict:translate`、`system:dict:save`、`system:dict:update`、`system:dict:remove`、`system:dict:refresh`
-- 部门（仅前端控制）：`system:dept:list`、`system:dept:save`、`system:dept:update`、`system:dept:remove`
 - 超管通配：`*:*:*`
 
-后端 `SysDeptController` / `SysRoleController` / `SysMenuController` 未加 `@RequirePermission` 注解，部门、角色与权限管理页面目前按上述权限码在前端控制（超管 `*:*:*` 可见）；字典与用户、日志模块的按钮权限与后端 `@RequirePermission` 及 `sql/sys_sql.sql` 初始化菜单一一对应。如需对非超管开放部门管理，可在 `t_sys_menu` 增加 `system:dept:*` 权限码并按需补充后端注解。
+`SysRoleController` / `SysDeptController` / `SysMenuController` 的所有接口均已加 `@RequirePermission`，上述按钮权限同时在前后端生效。后端部分查询接口支持备选权限（如 `sysDept/listTree` 接受 `system:user:list`、`sysRole/listAll` 接受 `system:user:list`），而 `sysMenu/listTree` 仅接受 `system:menu:list`；因此角色页按权限按需加载菜单树与部门树，菜单/数据部门分配按钮同时校验读取权限，避免非超管触发 2004。权限管理页路由为 `/system/permission`（权限码 `system:menu:list`），同时兼容后端菜单路径 `/system/menu` 重定向。
 
 ## 国际化
 

@@ -335,6 +335,7 @@ export default {
     assignUsersSuccess: '角色用户分配成功',
     assignUsersFailed: '加载角色用户失败',
     assignUsersSubmitFailed: '分配用户失败',
+    assignUsersNoUserList: '缺少用户列表权限，仅展示该角色已关联用户',
     assignDepts: '数据部门',
     assignDeptsTitle: '数据权限部门 · {name}',
     assignDeptsHint: '勾选该角色可访问的数据权限部门，对应后端 t_sys_role_dept',
