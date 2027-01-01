@@ -460,6 +460,7 @@ onMounted(() => {
           :props="{ children: 'children', label: 'deptName' }"
           node-key="id"
           default-expand-all
+          check-strictly
           clearable
           :placeholder="t('user.allDepts')"
           style="width: 200px"
@@ -572,6 +573,7 @@ onMounted(() => {
             :props="{ children: 'children', label: 'deptName' }"
             node-key="id"
             default-expand-all
+            check-strictly
             :clearable="editingId === null || originalDeptId === null"
             :placeholder="t('user.deptPlaceholder')"
             style="width: 100%"
